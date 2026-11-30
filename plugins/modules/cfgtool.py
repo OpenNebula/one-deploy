@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Copyright: OpenNebula Project, OpenNebula Systems
 # Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
@@ -83,25 +82,32 @@ errors:
     returned: always
 """
 
-
-from ansible_collections.opennebula.deploy.plugins.module_utils.cfgtool import (OneParser, RcParser, YamlParser)
-from ansible.module_utils.basic import AnsibleModule
-
 import traceback
 
+from ansible.module_utils.basic import AnsibleModule
+
+from ansible_collections.opennebula.deploy.plugins.module_utils.cfgtool import (
+    OneParser,
+    RcParser,
+    YamlParser,
+)
 
 PARSERS = {
-    "One": OneParser,
-    "Rc": RcParser,
+    "One":  OneParser,
+    "Rc":   RcParser,
     "Yaml": YamlParser,
 }
 
 OPERATIONS = {
-    "match": dict(readonly=True, keys=["path"]),
-    "get": dict(readonly=True, keys=["path"]),
-    "put": dict(readonly=False, keys=["path", "value"]),
-    "drop": dict(readonly=False, keys=["path"]),
+    "match": {"readonly": True, "keys": ["path"]},
+    "get":   {"readonly": True, "keys": ["path"]},
+    "put":   {"readonly": False, "keys": ["path", "value"]},
+    "drop":  {"readonly": False, "keys": ["path"]},
 }
+
+
+class InvalidActionError(ValueError):
+    """A cfgtool action is invalid."""
 
 
 def _run(params):
@@ -123,18 +129,18 @@ def _run(params):
                 skip = False
                 operation = None
 
-                for k in action.keys():
+                for k in action:
                     if k == "when":
                         skip = not action[k]
                     elif k in list(OPERATIONS.keys()):
                         operation = k
                     else:
-                        raise Exception(f"Unknown action attribute: `{k}'.")
+                        raise InvalidActionError(f"Unknown action attribute: `{k}'.")
 
                 if skip:
                     continue
                 if operation is None:
-                    raise Exception("No operation given.")
+                    raise InvalidActionError("No operation given.")
 
                 readonly = readonly and OPERATIONS[operation]["readonly"]
 
@@ -142,16 +148,16 @@ def _run(params):
                     action[operation][k]
                     for k in OPERATIONS[operation]["keys"]
                 ]))
-            except:
+            except Exception:  # noqa: BLE001
                 errors.append(traceback.format_exc())
 
         if errors:
-            return dict(
-                failed  = True,
-                changed = False,
-                values  = [],
-                errors  = errors,
-            )
+            return {
+                "failed":  True,
+                "changed": False,
+                "values":  [],
+                "errors":  errors,
+            }
 
         if readonly:
             after = before
@@ -161,29 +167,29 @@ def _run(params):
                 with open(params["dest"], "w") as f:
                     f.write(after)
 
-        return dict(
-            failed  = False,
-            changed = before != after,
-            values  = values,
-            errors  = [],
-        )
-    except:
+        return {
+            "failed":  False,
+            "changed": before != after,
+            "values":  values,
+            "errors":  [],
+        }
+    except Exception:  # noqa: BLE001
         errors.append(traceback.format_exc())
-        return dict(
-            failed  = True,
-            changed = False,
-            values  = [],
-            errors  = errors,
-        )
+        return {
+            "failed":  True,
+            "changed": False,
+            "values":  [],
+            "errors":  errors,
+        }
 
 
 def _main():
     module = AnsibleModule(
-        argument_spec = dict(
-            dest    = dict(required=True, type="str"),
-            parser  = dict(required=True, type="str", choices=list(PARSERS.keys())),
-            actions = dict(required=True, type="list", elements="dict"),
-        ),
+        argument_spec = {
+            "dest":    {"required": True, "type": "str"},
+            "parser":  {"required": True, "type": "str", "choices": list(PARSERS.keys())},
+            "actions": {"required": True, "type": "list", "elements": "dict"},
+        },
     )
 
     result = _run(module.params)

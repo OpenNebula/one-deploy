@@ -15,5 +15,12 @@ dependencies = [
   "ansible-lint",
   "jsonschema>=4.0",
   "netaddr",
+  "ruff",
   "xmltodict",
+]
+
+[tool.ruff.lint]
+ignore = [
+  "UP030", # Use implicit references for positional format fields
+  "UP032", # Use f-string instead of `format` call
 ]

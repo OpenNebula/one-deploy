@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Copyright: OpenNebula Project, OpenNebula Systems
 # Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
