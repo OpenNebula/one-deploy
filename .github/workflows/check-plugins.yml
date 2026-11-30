@@ -1,0 +1,23 @@
+---
+name: Check Plugins
+on:
+  pull_request:
+    branches:
+      - '**'
+    paths:
+      - 'plugins/**/*.py'
+      - 'tests/unit/**'
+      - 'ansible_collections/opennebula/deploy'
+      - 'Makefile'
+      - 'pyproject.toml'
+      - '.github/workflows/check-plugins.yml'
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install hatch uv
+      - run: make -k lint-plugins test-plugins
