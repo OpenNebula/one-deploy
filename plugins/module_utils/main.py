@@ -2,29 +2,43 @@
 # Copyright: OpenNebula Project, OpenNebula Systems
 # Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
+import fnmatch
+import ipaddress
+import re
+
+
+def _split_index_tokens(value):
+    # Keep empty comma-separated fields so malformed lists can be rejected.
+    value = value.strip()
+    return re.split(r'\s*,\s*|\s+', value) if value else []
+
 
 # EXAMPLES:
 # '0-2,3,5-7' -> '0,1,2,3,5,6,7'
 def explode_ranges(ranges, split=False):
     """Converts ranges to indices."""
 
-    import re
-
     if not ranges:
         return [] if split else ''
 
-    def g():
-        for z in re.split('[, ]', ranges):
-            y = z.split('-')
+    def expanded():
+        for token in _split_index_tokens(ranges):
+            match = re.fullmatch(r'([0-9]+)(?:-([0-9]+))?', token)
+            if match is None:
+                raise ValueError('Invalid index or range: {!r}'.format(token))
 
-            if len(y) > 0:
-                if len(y) == 1:
-                    yield str(y[0])
-                else:
-                    for x in range(int(y[0]), int(y[1]) + 1):
-                        yield str(x)
+            first, last = match.groups()
+            if last is None:
+                yield first
+                continue
 
-    return list(g()) if split else ','.join(g())
+            start, end = int(first), int(last)
+            if start > end:
+                raise ValueError('Descending range: {!r}'.format(token))
+            for index in range(start, end + 1):
+                yield str(index)
+
+    return list(expanded()) if split else ','.join(expanded())
 
 
 # EXAMPLES:
@@ -32,31 +46,30 @@ def explode_ranges(ranges, split=False):
 def implode_ranges(indices, split=False):
     """Converts indices to ranges."""
 
-    import re
-
     if not indices:
         return [] if split else ''
 
     if isinstance(indices, list):
         indices = ','.join(indices)
 
-    def index_or_range(y):
-        return str(y[0]) if len(y) == 1 else str(y[0]) + '-' + str(y[-1])
+    def index_or_range(run):
+        return str(run[0]) if len(run) == 1 else '{}-{}'.format(run[0], run[-1])
 
-    def g():
-        y = []
+    def compressed():
+        run = []
 
-        for x in re.split('[, ]', indices):
-            if len(y) > 0:
-                if y[-1] + 1 != int(x):
-                    yield index_or_range(y)
-                    y.clear()
+        for token in _split_index_tokens(indices):
+            index = int(token)
+            if run and run[-1] + 1 != index:
+                yield index_or_range(run)
+                run.clear()
 
-            y.append(int(x))
+            run.append(index)
 
-        yield index_or_range(y)
+        if run:
+            yield index_or_range(run)
 
-    return list(g()) if split else ','.join(g())
+    return list(compressed()) if split else ','.join(compressed())
 
 
 # EXAMPLES:
@@ -65,7 +78,11 @@ def implode_ranges(indices, split=False):
 def explode_bitmask(mask, split=False):
     """Converts a non-negative bitmask to set-bit indices."""
 
-    bits = reversed('{:b}'.format(int(mask, 0)))
+    value = int(mask, 0)
+    if value < 0:
+        raise ValueError('Bitmask must be non-negative')
+
+    bits = reversed('{:b}'.format(value))
 
     indices = [
         str(i)
@@ -100,8 +117,6 @@ def implode_bitmask(indices, base=16):
 def ipv4_mac(ipv4, fmt='02:01:%02x:%02x:%02x:%02x'):
     """Converts IPv4 (string) into MAC."""
 
-    import ipaddress
-
     return fmt % tuple(ipaddress.IPv4Address(ipv4).packed)
 
 
@@ -112,23 +127,27 @@ def ipv4_mac(ipv4, fmt='02:01:%02x:%02x:%02x:%02x'):
 def match_address(address, pattern, sep=None):
     """Tests if a split string matches a set of simple glob patterns."""
 
-    import fnmatch
-    import re
-
     # In case no separator is provided simply match the whole string.
     if sep is None:
         return fnmatch.fnmatch(address, pattern)
 
-    # Make sure both address and pattern contain identical separators.
-    if re.findall(sep, address) != re.findall(sep, pattern):
-        return False
+    def split_address(value):
+        parts, separators = [], []
+        start = 0
+        for match in re.finditer(sep, value):
+            parts.append(value[start:match.start()])
+            separators.append(match.group())
+            start = match.end()
+        parts.append(value[start:])
+        return parts, separators
 
-    # Try matching (glob) each segment separately.
-    for x, y in zip(re.split(sep, address), re.split(sep, pattern)):
-        if not fnmatch.fnmatch(x, y):
-            return False
+    address_parts, address_separators = split_address(address)
+    pattern_parts, pattern_separators = split_address(pattern)
 
-    return True
+    return address_separators == pattern_separators and all(
+        fnmatch.fnmatch(part, glob)
+        for part, glob in zip(address_parts, pattern_parts)
+    )
 
 
 def to_actions(config):
