@@ -61,7 +61,22 @@ clean-requirements:
 	find $(SELF)/ansible_collections/ -mindepth 1 -maxdepth 1 -type d ! -name opennebula -exec rm -rf {} +
 	$(if $(ENV_DEFAULT),$(HATCH_BIN) env remove default,)
 
-.PHONY: lint-ansible
+.PHONY: test test-plugins
+
+test: test-plugins
+
+test-plugins: $(ENV_DEFAULT)
+	cd $(SELF)/ && $(call ENV_RUN,default) python -m unittest discover -s tests/unit/ -v
+
+.PHONY: lint lint-plugins lint-plugins-fix lint-ansible
+
+lint: lint-plugins lint-ansible
+
+lint-plugins: $(ENV_DEFAULT)
+	cd $(SELF)/ && $(call ENV_RUN,default) ruff check plugins/ tests/unit/
+
+lint-plugins-fix: $(ENV_DEFAULT)
+	cd $(SELF)/ && $(call ENV_RUN,default) ruff check plugins/ tests/unit/ --fix --unsafe-fixes
 
 lint-ansible: $(ENV_DEFAULT)
 	cd $(SELF)/ && $(call ENV_RUN,default) ansible-lint roles/ playbooks/

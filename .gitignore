@@ -20,5 +20,6 @@ __pycache__/
 !/inventory/evpn-ha.yml
 .vscode
 .ansible/
+.ruff_cache/
 .venv/
 .DS_Store
