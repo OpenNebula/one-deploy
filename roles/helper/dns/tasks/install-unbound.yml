@@ -1,0 +1,14 @@
+---
+- name: Install required OS packages
+  ansible.builtin.package:
+    name: "{{ _common + _specific[ansible_os_family] }}"
+  vars:
+    _common: [e2fsprogs, unbound]
+    _specific:
+      Debian: [iproute2]
+      RedHat: [iproute]
+      Suse: [iproute2]
+  register: package_helper_dns
+  until: package_helper_dns is success
+  retries: 12
+  delay: 5

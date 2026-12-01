@@ -20,6 +20,6 @@ evpn_pfxlen: >-
 evpn_rr_servers: >-
   {%- set output = [] -%}
   {%- for _host in (groups[router_group | d('router')] | d([])) -%}
-  {{- output.append(hostvars[_host]['ansible_' ~ hostvars[_host].evpn_if].ipv4.address) -}}
+    {{- output.append(hostvars[_host]['ansible_' ~ hostvars[_host].evpn_if].ipv4.address) -}}
   {%- endfor -%}
   {{- output -}}

@@ -1,13 +1,7 @@
 ---
-- tags: [preinstall]
-  block:
-    - name: Install nginx
-      ansible.builtin.package:
-        name: nginx
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+- ansible.builtin.include_tasks:
+    file: "{{ role_path }}/tasks/install-nginx.yml"
+  when: package_gui_nginx is undefined
 
 - vars:
     _destdir:

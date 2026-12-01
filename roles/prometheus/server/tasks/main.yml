@@ -1,12 +1,4 @@
 ---
-- tags: [preinstall]
-  block:
-    - ansible.builtin.include_role:
-        name: repository
-      vars:
-        repos_enabled_defaults: [opennebula]
-      when: opennebula_repo is undefined
-
 - ansible.builtin.include_role:
     name: opennebula/leader
   when: leader is undefined
@@ -79,21 +71,9 @@
     _rules: >-
       {{ oneprometheus_rules | dict2items }}
   block:
-    - name: Install Prometheus components
-      ansible.builtin.package:
-        name: "{{ (_common + _packages) | unique }}"
-      vars:
-        _common: [bash]
-        _packages: >-
-          {{ (_services_local + _exporters_local) | selectattr('value.package', 'defined')
-                                                  | rejectattr('value.package', 'none')
-                                                  | map(attribute='value.package')
-                                                  | list }}
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
-      tags: [preinstall]
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_prometheus_server is undefined
 
     - block:
         - name: Override systemd units (file)

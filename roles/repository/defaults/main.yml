@@ -1,5 +1,96 @@
 ---
-one_version: '7.2'
+repo_pre_enable: {}
+
+repo_pre_enable_defaults:
+  AlmaLinux:
+    subscription_manager:
+      '8': []
+      '9': []
+      '10': []
+    config_manager:
+      '8': [epel, powertools, ha]
+      '9': [epel, crb, highavailability]
+      '10': [epel, crb, highavailability]
+    extra_repos:
+      '8': []
+      '9': []
+      '10': []
+    extra_rpms:
+      '8': []
+      '9': []
+      '10': []
+  openSUSE Leap:
+    extra_repos:
+      '16':
+        - alias: science
+          uri: https://download.opensuse.org/repositories/science/{{ ansible_distribution_version }}/
+        - alias: multimedia
+          uri: https://download.opensuse.org/repositories/multimedia:/apps/16.0/
+        - alias: devel_languages_go
+          uri: https://download.opensuse.org/repositories/devel:/languages:/go/16.0/
+    extra_rpms:
+      '16': []
+  RedHat:
+    subscription_manager:
+      '8':
+        - codeready-builder-for-rhel-8-{{ ansible_architecture }}-rpms
+        - rhel-8-for-{{ ansible_architecture }}-highavailability-rpms
+      '9':
+        - codeready-builder-for-rhel-9-{{ ansible_architecture }}-rpms
+        - rhel-9-for-{{ ansible_architecture }}-highavailability-rpms
+      '10':
+        - codeready-builder-for-rhel-10-{{ ansible_architecture }}-rpms
+        - rhel-10-for-{{ ansible_architecture }}-highavailability-rpms
+    config_manager:
+      '8': [epel]
+      '9': [epel]
+      '10': [epel]
+    extra_repos:
+      '8': []
+      '9': []
+      '10': []
+    extra_rpms:
+      '8': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm]
+      '9': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm]
+      '10': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm]
+  Rocky:
+    subscription_manager:
+      '9': []
+      '10': []
+    config_manager:
+      '9': [epel, crb, highavailability]
+      '10': [epel, crb, highavailability]
+    extra_repos:
+      '9': []
+      '10': []
+    extra_rpms:
+      '9': [epel-release]
+      '10': [epel-release]
+  SLES:
+    # NOTE: On SLES 15 the Web and Scripting Module provides nodejs24 (FireEdge),
+    #       it is available only as a SP7 maintenance update.
+    #       On SLES 16 only the SUSE Package Hub extension is required (python313-scipy).
+    #       The python313-pyone bindings additionally require python313-grpcio, which is
+    #       only available in the SUSE HA Extension (sle-ha/16.0/<arch>, extra regcode).
+    #       It is optional, register it manually (with the regcode) if needed.
+    suse_connect:
+      '15':
+        - sle-module-desktop-applications/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
+        - sle-module-public-cloud/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
+        - sle-module-web-scripting/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
+        - PackageHub/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
+      '16':
+        - PackageHub/{{ ansible_distribution_version }}/{{ ansible_architecture }}
+    extra_repos:
+      '15': []
+      '16': []
+    extra_rpms:
+      '15': []
+      '16': []
+
+###
+
+one_version: '7.4'
 one_edition: "{{ 'Enterprise' if (one_token is defined and one_token is truthy) else 'Community' }}"
 
 repo_constraints:
@@ -185,89 +276,6 @@ opennebula_repo_auth_path_defaults:
   RedHat: null # handled in .repo files
   Suse: /etc/zypp/credentials.d/opennebula.conf
 
-opennebula_repo_pre_enable_defaults:
-  AlmaLinux:
-    subscription_manager:
-      '8': []
-      '9': []
-      '10': []
-    config_manager:
-      '8': [epel, powertools, ha]
-      '9': [epel, crb, highavailability]
-      '10': [epel, crb, highavailability]
-    extra_repos:
-      '8': []
-      '9': []
-      '10': []
-    extra_rpms:
-      '8': []
-      '9': []
-      '10': []
-  openSUSE Leap:
-    extra_repos:
-      '16':
-        - alias: science
-          uri: https://download.opensuse.org/repositories/science/{{ ansible_distribution_version }}/
-        - alias: multimedia
-          uri: https://download.opensuse.org/repositories/multimedia:/apps/16.0/
-        - alias: devel_languages_go
-          uri: https://download.opensuse.org/repositories/devel:/languages:/go/16.0/
-    extra_rpms:
-      '16': []
-  RedHat:
-    subscription_manager:
-      '8':
-        - codeready-builder-for-rhel-8-{{ ansible_architecture }}-rpms
-        - rhel-8-for-{{ ansible_architecture }}-highavailability-rpms
-      '9':
-        - codeready-builder-for-rhel-9-{{ ansible_architecture }}-rpms
-        - rhel-9-for-{{ ansible_architecture }}-highavailability-rpms
-      '10':
-        - codeready-builder-for-rhel-10-{{ ansible_architecture }}-rpms
-        - rhel-10-for-{{ ansible_architecture }}-highavailability-rpms
-    config_manager:
-      '8': [epel]
-      '9': [epel]
-      '10': [epel]
-    extra_repos:
-      '8': []
-      '9': []
-      '10': []
-    extra_rpms:
-      '8': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm]
-      '9': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm]
-      '10': [https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm]
-  Rocky:
-    subscription_manager:
-      '9': []
-      '10': []
-    config_manager:
-      '9': [epel, crb, highavailability]
-      '10': [epel, crb, highavailability]
-    extra_repos:
-      '9': []
-      '10': []
-    extra_rpms:
-      '9': [epel-release]
-      '10': [epel-release]
-  SLES:
-    # NOTE: On SLES 15 the Web and Scripting Module provides nodejs24 (FireEdge),
-    #       it is available only as a SP7 maintenance update.
-    #       On SLES 16 only the SUSE Package Hub extension is required (python313-scipy).
-    #       The python313-pyone bindings additionally require python313-grpcio, which is
-    #       only available in the SUSE HA Extension (sle-ha/16.0/<arch>, extra regcode).
-    #       It is optional, register it manually (with the regcode) if needed.
-    suse_connect:
-      '15':
-        - sle-module-desktop-applications/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
-        - sle-module-public-cloud/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
-        - sle-module-web-scripting/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
-        - PackageHub/15.{{ ansible_distribution_release }}/{{ ansible_architecture }}
-      '16':
-        - PackageHub/{{ ansible_distribution_version }}/{{ ansible_architecture }}
-    extra_repos:
-      '15': []
-      '16': []
-    extra_rpms:
-      '15': []
-      '16': []
+opennebula_repo_pre_enable_defaults: "{{ repo_pre_enable_defaults }}" # backward compatibility
+
+opennebula_repo_pre_enable: "{{ repo_pre_enable }}" # backward compatibility

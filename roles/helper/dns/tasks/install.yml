@@ -1,0 +1,8 @@
+---
+- when:
+    - dns is sequence
+    - dns | selectattr('server', 'defined') | list | count > 0
+    - dns_resolver in dns_resolvers_supported
+  block:
+    - ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/install-{{ dns_resolver }}.yml"

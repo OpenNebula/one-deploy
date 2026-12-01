@@ -1,4 +1,6 @@
 ---
+dns_resolvers_supported: [unbound]
+
 dns_resolvers:
   unbound:
     # NOTE: This is not YAML!

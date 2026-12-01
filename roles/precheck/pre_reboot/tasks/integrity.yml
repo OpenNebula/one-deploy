@@ -149,3 +149,16 @@
     _has_match_user_regex: >-
       {{ _ldap_config is contains(':match_user_regex') }}
   when: inventory_hostname in groups[frontend_group | d('frontend')]
+
+- name: Report deprecated inventory variables
+  ansible.builtin.debug:
+    msg: |
+      {% for v in _loop %}
+      {% if hostvars.get(inventory_hostname).get(v.old, undef()) is defined %}
+      Inventory variable {{ v.old }} is DEPRECATED and will be REMOVED. Use {{ v.new }} instead.
+      {% endif %}
+      {% endfor %}
+  vars:
+    _loop:
+      - old: opennebula_repo_pre_enable
+        new: repo_pre_enable

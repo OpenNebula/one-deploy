@@ -44,7 +44,7 @@
   block:
     - name: Assert that the chosen DNS resolver is supported
       ansible.builtin.assert:
-        that: dns_resolver in dns_resolvers
+        that: dns_resolver in dns_resolvers_supported
         fail_msg: >-
           Unsupported DNS resolver '{{ dns_resolver }}'.
 
