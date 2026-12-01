@@ -1,0 +1,94 @@
+---
+- tags: [preinstall]
+  block:
+    - ansible.builtin.include_role:
+        name: repository
+      vars:
+        repos_enabled_defaults: [opennebula]
+      when: opennebula_repo is undefined
+
+    - check_mode: true
+      block: &install_packages
+        - name: Install OpenNebula LXC packages
+          ansible.builtin.package:
+            name: "{{ _common + _specific[ansible_os_family] }}"
+          vars:
+            _common: [opennebula-node-lxc]
+            _specific:
+              Debian: []
+              RedHat: []
+              Suse: []
+          register: package_node_lxc
+          until: package_node_lxc is success
+          retries: 12
+          delay: 5
+
+    - when: package_node_lxc is changed
+      vars:
+        _kernel_releases_before: >-
+          {{ find_kernel_markers_before.files | map(attribute='path')
+                                              | map('dirname')
+                                              | map('basename')
+                                              | unique
+                                              | list }}
+
+        _kernel_releases_after: >-
+          {{ find_kernel_markers_after.files | map(attribute='path')
+                                             | map('dirname')
+                                             | map('basename')
+                                             | unique
+                                             | list }}
+
+        _added_kernel_releases: >-
+          {{ _kernel_releases_after | difference(_kernel_releases_before) }}
+      block:
+        - name: Find installed kernel module trees (BEFORE)
+          ansible.builtin.find: &find_kernel_markers
+            paths: [/lib/modules, /usr/lib/modules]
+            patterns: modules.builtin
+            file_type: file
+            recurse: true
+            depth: 2
+          register: find_kernel_markers_before
+
+        - block: *install_packages
+
+        - name: Find installed kernel module trees (AFTER)
+          ansible.builtin.find: *find_kernel_markers
+          register: find_kernel_markers_after
+
+        - when: (lxc_ok_to_reboot | bool) and (_added_kernel_releases | count != 0)
+          block:
+            - name: Reboot (NOW)
+              ansible.builtin.reboot: {}
+
+        - when: (lxc_ok_to_reboot | bool) and (_added_kernel_releases | count == 0)
+          block:
+            - name: Check if OS needs reboot
+              ansible.builtin.command:
+                cmd: "{{ _cmd[ansible_os_family].cmd }}"
+              changed_when:
+                - _changed_when[ansible_os_family].changed_when
+              failed_when:
+                - _result.rc not in [0] and _changed_when[ansible_os_family].changed_when is false
+              vars:
+                _cmd:
+                  Debian:
+                    cmd: needrestart -b -k
+                  RedHat:
+                    cmd: dnf needs-restarting -r
+                  Suse:
+                    cmd: zypper needs-rebooting
+                _changed_when:
+                  Debian:
+                    changed_when: "{{ _result.rc in [0] and (_result.stdout | from_yaml).get('NEEDRESTART-KSTA', 0) in [2, 3] }}"
+                  RedHat:
+                    changed_when: "{{ _result.rc in [1] }}"
+                  Suse:
+                    changed_when: "{{ _result.rc in [102] }}"
+                _result: "{{ command_needs_reboot }}"
+              register: command_needs_reboot
+
+            - name: Reboot (NOW)
+              ansible.builtin.reboot: {}
+              when: command_needs_reboot is changed

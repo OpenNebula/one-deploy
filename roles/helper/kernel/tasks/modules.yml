@@ -9,6 +9,7 @@
         {%- endif -%}
       {%- endfor -%}
       {{- dict(output) -}}
+
     _to_load: >-
       {%- set output = [] -%}
       {%- for v in kernel_modules | selectattr('load', 'defined') -%}
@@ -17,6 +18,7 @@
         {%- endif -%}
       {%- endfor -%}
       {{- dict(output) -}}
+
     _to_load_with_options: >-
       {{ _to_load | dict2items
                   | selectattr('value.options', 'defined')
@@ -65,6 +67,7 @@
                                    | split
                                    | map('regex_replace', '^.*/([^/]+)[.]ko[^/]*$', '\g<1>')
                                    | select }}
+
         _builtin: >-
           {{ slurp_modules.results | selectattr('item', '==', 'builtin')
                                    | map(attribute='content')
@@ -73,8 +76,10 @@
                                    | split
                                    | map('regex_replace', '^.*/([^/]+)[.]ko[^/]*$', '\g<1>')
                                    | select }}
+
         _loadable: >-
           {{ _all | difference(_builtin) }}
+
         _loaded: >-
           {{ shell_loaded.stdout | split
                                  | map('regex_replace', '^.*/([^/]+)[.]ko[^/]*$', '\g<1>')
@@ -145,7 +150,9 @@
                   modprobe --remove '{{ k }}' && modprobe '{{ k }}'
                   {% endfor %}
                   {% for k in _must_load %}
-                  modprobe '{{ k }}'
+                  if modinfo --field filename '{{ k }}'; then
+                    modprobe '{{ k }}'
+                  fi
                   {% endfor %}
                 executable: /bin/bash
               changed_when: true
@@ -164,8 +171,6 @@
           {{ (kernel_need_to_reboot | bool) or _condition }}
       vars:
         _condition: >-
-          {{
-            (shell_modprobe_unload is defined and shell_modprobe_unload is failed)
-            or
-            (shell_modprobe_reload is defined and shell_modprobe_reload is failed)
-          }}
+          {{ (shell_modprobe_unload is defined and shell_modprobe_unload is failed)
+             or
+             (shell_modprobe_reload is defined and shell_modprobe_reload is failed) }}

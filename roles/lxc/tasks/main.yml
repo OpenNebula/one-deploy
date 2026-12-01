@@ -8,27 +8,8 @@
                                  | map(attribute='inventory_hostname')
                                  | list) }}
   block:
-    - tags: [preinstall]
-      block:
-        - ansible.builtin.include_role:
-            name: repository
-          vars:
-            repos_enabled_defaults: [opennebula]
-          when: opennebula_repo is undefined
-
-        - name: Install OpenNebula LXC packages
-          ansible.builtin.package:
-            name: "{{ _common + _specific[ansible_os_family] }}"
-          vars:
-            _common: [opennebula-node-lxc]
-            _specific:
-              Debian: []
-              RedHat: []
-              Suse: []
-          register: package
-          until: package is success
-          retries: 12
-          delay: 5
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
 
     - ansible.builtin.include_role:
         name: opennebula/leader
