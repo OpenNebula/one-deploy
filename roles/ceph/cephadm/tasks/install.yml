@@ -1,0 +1,14 @@
+---
+- name: Install Ceph/Cephadm with dependencies
+  ansible.builtin.package:
+    name: "{{ _common + _specific[ansible_os_family] }}"
+  vars:
+    _common: [ceph-common, cephadm, podman]
+    _specific:
+      Debian: []
+      RedHat: []
+      Suse: []
+  register: package_ceph_cephadm
+  until: package_ceph_cephadm is success
+  retries: 12
+  delay: 5

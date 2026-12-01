@@ -8,8 +8,9 @@
                                  | map(attribute='inventory_hostname')
                                  | list) }}
   block:
-    - ansible.builtin.import_tasks:
+    - ansible.builtin.include_tasks:
         file: "{{ role_path }}/tasks/install.yml"
+      when: package_lxc is undefined or package_lxc is skipped
 
     - ansible.builtin.include_role:
         name: opennebula/leader

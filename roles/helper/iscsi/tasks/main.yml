@@ -4,19 +4,9 @@
     - iscsi is sequence
     - iscsi | count > 0
   block:
-    - name: Install required OS packages
-      ansible.builtin.package:
-        name: "{{ _common + _specific[ansible_os_family] }}"
-      vars:
-        _common: []
-        _specific:
-          Debian: [open-iscsi, multipath-tools]
-          RedHat: [iscsi-initiator-utils, device-mapper-multipath]
-          Suse: [open-iscsi, multipath-tools]
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_helper_iscsi is undefined
 
     - name: Enable required OS service
       ansible.builtin.systemd_service:
@@ -48,9 +38,7 @@
             CHANGED=true
           fi
           {% endfor %}
-          if [[ "$CHANGED" == false ]]; then
-            exit 0
-          else
+          if [[ "$CHANGED" == true ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash

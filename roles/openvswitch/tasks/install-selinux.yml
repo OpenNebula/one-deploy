@@ -1,0 +1,27 @@
+---
+- when:
+    - _ovs_enabled and leader is undefined
+    - _has_selinux
+  vars:
+    _ovs: >-
+      {{ ovs_defaults | combine(ovs | d({}), recursive=true) }}
+
+    _ovs_enabled: >-
+      {{ ((_ovs.iface | count) + (_ovs.bond | count) + (_ovs.br | count)) > 0 }}
+
+    _selinux_os:
+      Debian: false
+      RedHat: true
+      Suse: true
+      SLES: "{{ ansible_distribution_major_version != '15' }}"
+
+    _has_selinux: >-
+      {{ _selinux_os[ansible_distribution] | d(_selinux_os[ansible_os_family]) }}
+  block:
+    - name: Install SELinux policy tools (checkmodule, semodule, semanage)
+      ansible.builtin.package:
+        name: "{{ ovs_packages_selinux[ansible_distribution] | d(ovs_packages_selinux[ansible_os_family]) }}"
+      register: package_openvswitch_selinux
+      until: package_openvswitch_selinux is success
+      retries: 12
+      delay: 5

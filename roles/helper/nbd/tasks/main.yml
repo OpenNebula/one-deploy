@@ -4,19 +4,9 @@
     - nbd is sequence
     - nbd | count > 0
   block:
-    - name: Install required OS packages
-      ansible.builtin.package:
-        name: "{{ _common + _specific[ansible_os_family] }}"
-      vars:
-        _common: []
-        _specific:
-          Debian: [nbd-client]
-          RedHat: [nbd]
-          Suse: [nbd]
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_helper_nbd is undefined
 
     - name: Create / Populate /etc/nbdtab
       ansible.builtin.lineinfile:
