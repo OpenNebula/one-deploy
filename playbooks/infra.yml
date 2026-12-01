@@ -61,13 +61,9 @@
     - role: helper/fstab
       tags: [fstab]
   post_tasks:
-    - name: Install OpenNebula KVM package
-      ansible.builtin.package:
-        name: [opennebula-node-kvm]
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+    - ansible.builtin.include_role:
+        name: kvm
+        tasks_from: install
 
     - ansible.builtin.include_role:
         name: kvm

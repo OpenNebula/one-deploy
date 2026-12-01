@@ -6,3 +6,5 @@ hv_types:
 
 onehost:
   template: {}
+
+lxc_ok_to_reboot: true
