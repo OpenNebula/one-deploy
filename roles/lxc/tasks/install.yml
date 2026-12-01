@@ -15,7 +15,7 @@
           vars:
             _common: [opennebula-node-lxc]
             _specific:
-              Debian: []
+              Debian: [needrestart]
               RedHat: []
               Suse: []
           register: package_node_lxc
