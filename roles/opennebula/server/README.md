@@ -59,7 +59,9 @@ Dependencies
 Example Playbook
 ----------------
 
-Multiple VIPs can be configured with `one_vips`:
+Configure multiple VIPs with `one_vips` as a list of mappings. Each entry
+requires an `address`. Entries can inherit `cidr` and `interface` from
+`one_vip_cidr` and `one_vip_if`, respectively.
 
 ```yaml
 one_vips:
@@ -69,16 +71,6 @@ one_vips:
   - address: 10.11.13.13
     cidr: 24
     interface: eth1
-```
-
-Alternatively, if all VIPs use the same interface and CIDR prefix:
-
-```yaml
-one_vip_if: eth0
-one_vip_cidr: 24
-one_vips:
-  - 10.11.12.13
-  - 10.11.12.14
 ```
 
 ```yaml

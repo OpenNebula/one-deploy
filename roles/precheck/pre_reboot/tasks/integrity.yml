@@ -48,8 +48,8 @@
       - (one_vips is undefined) or (_one_vips_valid | bool is true)
     fail_msg: >-
       Please either define all or undefine all one_vip, one_vip_cidr, one_vip_if vars.
-      Alternatively define one_vips as a non-empty list of addresses plus global one_vip_cidr/one_vip_if,
-      or as mappings with address and optional cidr/interface defaults.
+      Alternatively define one_vips as a non-empty list of mappings with address, cidr, and interface.
+      Missing cidr or interface values can use global one_vip_cidr or one_vip_if defaults.
       one_vip may still be defined as the primary endpoint address when one_vips is used.
   vars:
     _legacy_vip_count: >-
@@ -62,18 +62,16 @@
     _one_vips_valid: >-
       {%- set output = [] -%}
       {%- for item in one_vips | d([]) -%}
-      {%- if item is mapping -%}
       {{- output.append(
+            (item is mapping) and
             (item.address is defined) and
             ((item.cidr is defined) or (one_vip_cidr is defined)) and
             ((item.interface is defined) or (one_vip_if is defined))
           ) -}}
-      {%- else -%}
-      {{- output.append((one_vip_cidr is defined) and (one_vip_if is defined)) -}}
-      {%- endif -%}
       {%- endfor -%}
       {{ (one_vips is sequence) and
          (one_vips is not string) and
+         (one_vips is not mapping) and
          (one_vips | count > 0) and
          (output is all) }}
 

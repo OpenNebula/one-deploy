@@ -275,9 +275,9 @@
     _one_vip_arguments: >-
       {%- set output = [] -%}
       {%- for item in _one_vips -%}
-      {%- set interface = item.interface | d(one_vip_if) if (item is mapping) else one_vip_if -%}
-      {%- set address = item.address if (item is mapping) else item -%}
-      {%- set cidr = item.cidr | d(one_vip_cidr) if (item is mapping) else one_vip_cidr -%}
+      {%- set interface = item.interface | d(one_vip_if) -%}
+      {%- set address = item.address -%}
+      {%- set cidr = item.cidr | d(one_vip_cidr) -%}
       {{- output.append(interface ~ ' ' ~ address ~ '/' ~ cidr) -}}
       {%- endfor -%}
       {{- output | join(' ') -}}
