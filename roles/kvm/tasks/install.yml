@@ -79,9 +79,10 @@
                     cmd: dnf needs-restarting -r
                   Suse:
                     cmd: zypper needs-rebooting
+                # NOTE: This dictionary is not lazily evaluated!
                 _changed_when:
                   Debian:
-                    changed_when: "{{ _result.rc in [0] and (_result.stdout | from_yaml).get('NEEDRESTART-KSTA', 0) in [2, 3] }}"
+                    changed_when: "{{ _result.rc in [0] and _result.stdout is search('(?m)^NEEDRESTART-KSTA: [23]$') }}"
                   RedHat:
                     changed_when: "{{ _result.rc in [1] }}"
                   Suse:
