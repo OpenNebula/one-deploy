@@ -18,7 +18,9 @@
       Debian: /etc/nginx/sites-enabled/default
       RedHat: /etc/nginx/conf.d/default.conf
       Suse: null
-    _template: reverse_proxy_ssl_nginx.conf.j2
+    _http_snippets:
+      00-opennebula-tls.conf: "{{ gui_nginx_tls_profile }}"
+      01-opennebula-http.conf: "{{ gui_nginx_http_snippet }}"
     _loop:
       - name: opennebula-ssl
         when: >-
@@ -32,10 +34,29 @@
         state: absent
       when: _default_conf_file[ansible_os_family] is not none
 
+    - name: Install Nginx HTTP snippets
+      ansible.builtin.copy:
+        content: "{{ item.value | trim }}\n"
+        dest: "/etc/nginx/conf.d/{{ item.key }}"
+        mode: u=rw,go=r
+      loop: "{{ _http_snippets | dict2items }}"
+      when: item.value | trim | length > 0
+      notify:
+        - Reload nginx
+
+    - name: Remove disabled Nginx HTTP snippets
+      ansible.builtin.file:
+        path: "/etc/nginx/conf.d/{{ item.key }}"
+        state: absent
+      loop: "{{ _http_snippets | dict2items }}"
+      when: item.value | trim | length == 0
+      notify:
+        - Reload nginx
+
     - name: Configure OpenNebula VHOSTs (nginx)
       ansible.builtin.template:
         dest: "{{ _destdir[ansible_os_family] }}/{{ item.name }}.conf"
-        src: "{{ role_path }}/templates/{{ _template }}"
+        src: "{{ role_path }}/templates/reverse_proxy_ssl_nginx.conf.j2"
         mode: u=rw,go=r
       when:
         - item.when is true
