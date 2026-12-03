@@ -14,23 +14,51 @@
   delay: 5
   tags: [preinstall]
 
-- name: Render Unbound's config
+- name: Render Unbound config
   ansible.builtin.copy:
     dest: /etc/unbound/unbound.conf
     owner: 0
     group: 0
     mode: u=rw,g=r,o=
+    validate: unbound-checkconf %s
     content: |
       # managed by one-deploy (NOTE: This is not YAML!)
 
       {{ dns_resolvers.unbound.config }}
   register: copy_unbound_conf
 
-- name: Enable / Start / Restart Unbound (NOW)
-  ansible.builtin.systemd_service:
-    name: unbound.service
-    state: "{{ copy_unbound_conf is changed | ternary('restarted', 'started') }}"
-    enabled: true
+- block:
+    - name: Create Unbound systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/unbound.service.d/
+        state: directory
+        owner: 0
+        group: 0
+        mode: u=rwx,go=rx
+
+    # NOTE: This is a generic fix for an Unbound issue discovered on Suse.
+    - name: Standardize Unbound pre-start configuration
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/unbound.service.d/one-deploy.conf
+        owner: 0
+        group: 0
+        mode: u=rw,go=r
+        content: |
+          # managed by one-deploy
+          [Service]
+          ExecStartPre=
+          ExecStartPre=!/usr/sbin/unbound-checkconf /etc/unbound/unbound.conf
+      register: copy_override_conf
+
+    - name: Enable / Start / Restart Unbound (NOW)
+      ansible.builtin.systemd_service:
+        name: unbound.service
+        state: "{{ _changed | ternary('restarted', 'started') }}"
+        enabled: true
+        daemon_reload: true
+      vars:
+        _changed: >-
+          {{ copy_unbound_conf is changed or copy_override_conf is changed }}
 
 - name: Verify Unbound socket bindings
   ansible.builtin.command:
@@ -45,3 +73,6 @@
                or
                ((command_unbound_sockets.stdout_lines | select('search', '127[.]0[.]0[.]1:53 .*"unbound"')
                                                       | count) == 0)
+  until: command_unbound_sockets is succeeded
+  retries: 10
+  delay: 1

@@ -45,17 +45,30 @@
             follow: false
             content: "{{ _resolv_conf_content }}"
 
-        - name: Protect /etc/resolv.conf
-          ansible.builtin.file:
-            path: /etc/resolv.conf
-            attributes: +i
+    - name: Protect /etc/resolv.conf
+      ansible.builtin.file:
+        path: /etc/resolv.conf
+        attributes: +i
 
 - vars:
-    _nsswitch_conf_locations:
-      true: /etc/authselect/user-nsswitch.conf
-      false: /etc/nsswitch.conf
     _authselect_managed: >-
-      {{ stat_nsswitch_conf.stat.lnk_source | d('') == _nsswitch_conf_locations[true] }}
+      {{ stat_nsswitch_conf.stat.lnk_source | d('') == '/etc/authselect/nsswitch.conf' }}
+
+    _authselect_profile: >-
+      {{ command_authselect_current.stdout.split() | first }}
+
+    _authselect_features: >-
+      {{ command_authselect_current.stdout.split()[1:] | join(' ') }}
+
+    _authselect_custom_profile: >-
+      {{ _authselect_profile
+         if _authselect_profile.startswith('custom/') else
+         ('custom/one-deploy-' ~ _authselect_profile) }}
+
+    _nsswitch_conf_path: >-
+      {{ ('/etc/authselect/' ~ _authselect_custom_profile ~ '/nsswitch.conf')
+         if _authselect_managed else
+         '/etc/nsswitch.conf' }}
   block:
     - name: Stat /etc/nsswitch.conf
       ansible.builtin.stat:
@@ -66,20 +79,61 @@
         get_mime: false
       register: stat_nsswitch_conf
 
-    - name: Bypass systemd-resolved in NSS host lookups
+    - name: Initialize NSS configuration from vendor defaults
+      ansible.builtin.copy:
+        src: /usr/etc/nsswitch.conf
+        dest: /etc/nsswitch.conf
+        remote_src: true
+        force: false
+        owner: 0
+        group: 0
+        mode: u=rw,go=r
+      when: not stat_nsswitch_conf.stat.exists
+
+    - when: _authselect_managed
+      block:
+        - name: Get current authselect profile and features
+          ansible.builtin.command:
+            cmd: authselect current --raw
+          changed_when: false
+          check_mode: false
+          register: command_authselect_current
+
+        - name: Create custom authselect profile
+          ansible.builtin.command:
+            cmd: authselect create-profile one-deploy-{{ _authselect_profile }}
+                 --base-on {{ _authselect_profile }}
+                 --symlink-meta --symlink-pam
+            creates: "/etc/authselect/{{ _authselect_custom_profile }}/nsswitch.conf"
+          when: not _authselect_profile.startswith('custom/')
+
+    - name: Enforce NSS hosts configuration
       ansible.builtin.replace:
-        path: "{{ _nsswitch_conf_locations[_authselect_managed] }}"
-        regexp: '(?m)^([ \t]*hosts:[^#\n]*?)[ \t]+resolve\b(?:[ \t]+\[[^\]\n]*\])*'
-        replace: '\g<1>'
+        path: "{{ _nsswitch_conf_path }}"
+        regexp: "{{ item.regexp }}"
+        replace: "{{ item.replace }}"
+      loop:
+        # Bypass systemd-resolved in NSS host lookups.
+        - regexp: '(?m)^([ \t]*hosts:[^#\n]*?)[ \t]+resolve\b(?:[ \t]+\[[^\]\n]*\])*'
+          replace: '\g<1>'
+        # Provide a default when "hosts" is entirely missing.
+        - regexp: '\A(?![\s\S]*^[ \t]*hosts:)[\s\S]*\Z'
+          replace: '\g<0>\nhosts: files dns myhostname\n'
       register: replace_nsswitch_conf
 
-    - name: Apply authselect changes
-      ansible.builtin.command:
-        cmd: authselect apply-changes
-      changed_when: true
-      when:
-        - _authselect_managed
-        - replace_nsswitch_conf is changed
+    - when: _authselect_managed
+      block:
+        - name: Select custom authselect profile
+          ansible.builtin.command:
+            cmd: authselect select {{ _authselect_custom_profile }} {{ _authselect_features }}
+          changed_when: true
+          when: _authselect_profile != _authselect_custom_profile
+
+        - name: Apply authselect changes
+          ansible.builtin.command:
+            cmd: authselect apply-changes
+          changed_when: replace_nsswitch_conf is changed
+          when: _authselect_profile == _authselect_custom_profile
 
 # NOTE: As a defensive measure, we explicitly disable NetworkManager DNS management
 #       rather than relying solely on resolv.conf immutability.
