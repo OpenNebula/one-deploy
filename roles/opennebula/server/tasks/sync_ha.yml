@@ -42,11 +42,12 @@
   when: inventory_hostname != leader
 
 - name: Get DB version info (ha)
+  no_log: "{{ db_auth != 'unix_socket' }}"
   ansible.builtin.shell:
     cmd: |
-      onedb version -t '{{ db_backend_types[db_backend] }}' \
+      {{ _onedb_command }} version -t '{{ db_backend_types[db_backend] }}' \
                     -u '{{ db_owner }}' \
-                    -p '{{ db_password }}' \
+                    -p {{ _onedb_password | quote }} \
                     -d '{{ db_name }}'
     executable: /bin/bash
   changed_when: false
@@ -125,12 +126,13 @@
         - not all_db_ok
       block:
         - name: Create DB backup (ha)
+          no_log: "{{ db_auth != 'unix_socket' }}"
           ansible.builtin.shell:
             cmd: |
-              onedb backup -f \
+              {{ _onedb_command }} backup -f \
                            -t '{{ db_backend_types[db_backend] }}' \
                            -u '{{ db_owner }}' \
-                           -p '{{ db_password }}' \
+                           -p {{ _onedb_password | quote }} \
                            -d '{{ db_name }}' /var/tmp/db_leader.sql
             executable: /bin/bash
           changed_when: true
@@ -161,13 +163,14 @@
           become: false
 
         - name: Restore DB backup (ha)
+          no_log: "{{ db_auth != 'unix_socket' }}"
           ansible.builtin.shell:
             cmd: |
               set -o errexit -o pipefail
-              zcat '{{ _db_leader_sql_gz }}' | onedb restore {{ '-f' if _force is sameas true else '' }} \
+              zcat '{{ _db_leader_sql_gz }}' | {{ _onedb_command }} restore {{ '-f' if _force is sameas true else '' }} \
                                                              -t '{{ db_backend_types[db_backend] }}' \
                                                              -u '{{ db_owner }}' \
-                                                             -p '{{ db_password }}' \
+                                                             -p {{ _onedb_password | quote }} \
                                                              -d '{{ db_name }}' /dev/fd/0
             executable: /bin/bash
           changed_when: true
