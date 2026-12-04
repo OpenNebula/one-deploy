@@ -10,51 +10,12 @@
     _repo_key_url: "{{ frr_repo_key_url_defaults | combine(frr_repo_key_url, recursive=true) }}"
     _repo_path: "{{ frr_repo_path_defaults | combine(frr_repo_path, recursive=true) }}"
     _repo_url: "{{ frr_repo_url_defaults | combine(frr_repo_url, recursive=true) }}"
+    _repo_id: frr
   block:
-    - when: frr_repo_force_trusted | bool is false
-      block:
-        - name: Check if Free Range Routing GPG key is installed
-          ansible.builtin.stat:
-            path: "{{ _repo_key_path[ansible_os_family] | trim }}"
-            get_attributes: false
-            get_checksum: false
-            get_mime: false
-          register: stat_frr_gpg
-
-        # NOTE: GPG keys are downloaded when any of them is missing on any of the play hosts.
-        #       That way we make sure:
-        #       - the key is downloaded only once and only when necessary
-        #       - keys are identical everywhere
-        - when: repo_constraints.frr.hosts | select('in', ansible_play_batch)
-                                           | map('extract', hostvars)
-                                           | selectattr('stat_frr_gpg.stat.exists', 'defined')
-                                           | map(attribute='stat_frr_gpg.stat.exists') is not all
-          block:
-            - name: Download Free Range Routing GPG key (once)
-              ansible.builtin.uri:
-                url: "{{ _repo_key_url[ansible_os_family] | trim }}"
-                return_content: true
-              run_once: true
-              register: uri
-
-            - name: Create directory for GPG keys
-              ansible.builtin.file:
-                dest: "{{ _repo_key_path[ansible_os_family] | trim | dirname }}"
-                state: directory
-                owner: 0
-                group: 0
-                mode: u=rwx,g=rx
-
-            - name: Install Free Range Routing GPG key
-              ansible.builtin.copy:
-                dest: "{{ _repo_key_path[ansible_os_family] | trim }}"
-                mode: u=rw,go=r
-                content: "{{ uri.content }}"
-
-            - name: Import Free Range Routing GPG key
-              ansible.builtin.rpm_key:
-                key: "{{ _repo_key_path[ansible_os_family] | trim }}"
-              when: ansible_pkg_mgr in ['dnf', 'zypper']
+    - name: Install Free Range Routing GPG key
+      ansible.builtin.include_tasks:
+        file: _gpg_key.yml
+      when: frr_repo_force_trusted | bool is false
 
     - name: Install Free Range Routing package source
       ansible.builtin.copy:

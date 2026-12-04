@@ -10,85 +10,12 @@
     _repo_key_url: "{{ ceph_repo_key_url_defaults | combine(ceph_repo_key_url, recursive=true) }}"
     _repo_path: "{{ ceph_repo_path_defaults | combine(ceph_repo_path, recursive=true) }}"
     _repo_url: "{{ ceph_repo_url_defaults | combine(ceph_repo_url, recursive=true) }}"
+    _repo_id: ceph
   block:
-    - when: ceph_repo_force_trusted | bool is false
-      block:
-        - name: Check if Ceph GPG key is installed
-          ansible.builtin.stat:
-            path: "{{ _repo_key_path[ansible_os_family] | trim }}"
-            get_attributes: false
-            get_checksum: false
-            get_mime: false
-          register: stat_ceph_gpg
-
-        # NOTE: GPG keys are downloaded when any of them is missing on any of the play hosts.
-        #       That way we make sure:
-        #       - the key is downloaded only once and only when necessary
-        #       - keys are identical everywhere
-        - when: repo_constraints.ceph.hosts | select('in', ansible_play_batch)
-                                            | map('extract', hostvars)
-                                            | selectattr('stat_ceph_gpg.stat.exists', 'defined')
-                                            | map(attribute='stat_ceph_gpg.stat.exists') is not all
-          block:
-            - name: Download Ceph GPG key (once)
-              ansible.builtin.uri:
-                url: "{{ _repo_key_url[ansible_os_family] | trim }}"
-                return_content: true
-              run_once: true
-              register: uri
-
-            - name: Create directory for GPG keys
-              ansible.builtin.file:
-                dest: "{{ _repo_key_path[ansible_os_family] | trim | dirname }}"
-                state: directory
-                owner: 0
-                group: 0
-                mode: u=rwx,g=rx
-
-            - name: Install Ceph GPG key
-              ansible.builtin.copy:
-                dest: "{{ _repo_key_path[ansible_os_family] | trim }}"
-                mode: u=rw,go=r
-                content: "{{ uri.content }}"
-
-            - when: ansible_pkg_mgr in ['dnf', 'zypper']
-              block:
-                - &import
-                  name: Import Ceph GPG key
-                  ansible.builtin.rpm_key:
-                    key: "{{ _repo_key_path[ansible_os_family] | trim }}"
-              rescue:
-                - name: Extend crypto policies (FIX)
-                  ansible.builtin.shell:
-                    cmd: |
-                      set -o errexit -o nounset -o pipefail
-
-                      POLICIES="$(update-crypto-policies --show)"
-
-                      if [[ "$POLICIES" =~ (^|:)SHA1RPM(:|$) ]]; then
-                        exit 0
-                      fi
-
-                      install -o 0 -g 0 -m u=rw,go=r -D \
-                        /dev/fd/0 \
-                        /etc/crypto-policies/policies/modules/SHA1RPM.pmod \
-                        <<<"$SHA1RPM"
-
-                      update-crypto-policies --set "$POLICIES:SHA1RPM"
-
-                      exit 78 # EREMCHG
-                    executable: /bin/bash
-                  environment:
-                    SHA1RPM: |
-                      hash = SHA1+
-                      sign = RSA-SHA1+
-                  register: shell
-                  changed_when:
-                    - shell.rc in [78]
-                  failed_when:
-                    - shell.rc not in [0, 78]
-
-                - *import
+    - name: Install Ceph GPG key
+      ansible.builtin.include_tasks:
+        file: _gpg_key.yml
+      when: ceph_repo_force_trusted | bool is false
 
     - name: Install Ceph package source
       ansible.builtin.copy:
