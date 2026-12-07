@@ -1,0 +1,102 @@
+---
+- vars:
+    _path: "{{ _repo_key_path[ansible_os_family] | trim }}"
+    _url: "{{ _repo_key_url[ansible_os_family] | trim }}"
+    _id: "{{ _repo_id }}"
+
+    _hosts: >-
+      {{ repo_constraints[_id].hosts | select('in', ansible_play_batch)
+                                     | map('extract', hostvars)
+                                     | selectattr('gpg_key_' ~ _id, 'defined')
+                                     | selectattr('gpg_key_' ~ _id ~ '.url', '==', _url)
+                                     | map(attribute='inventory_hostname')
+                                     | list }}
+    _cksums: >-
+      {{ _hosts | map('extract', hostvars, ['gpg_key_' ~ _id, 'cksum'])
+                | unique
+                | list }}
+
+    _needs_refresh: >-
+      {{ 'missing' in _cksums or _cksums | count > 1 }}
+  block:
+    - name: "Stat the local GPG repo key ({{ _id }})"
+      ansible.builtin.stat:
+        path: "{{ _path }}"
+        checksum_algorithm: sha1
+        get_attributes: false
+        get_mime: false
+      register: stat_gpg_key
+
+    - name: "Record GPG repo key checksum ({{ _id }})"
+      ansible.builtin.set_fact:
+        "gpg_key_{{ _id }}":
+          url: "{{ _url }}"
+          cksum: "{{ stat_gpg_key.stat.checksum | d('missing') }}"
+
+    - when: _needs_refresh
+      block:
+        - name: "Download GPG repo key once per URL ({{ _id }})"
+          ansible.builtin.uri:
+            url: "{{ _url }}"
+            return_content: true
+          changed_when: true
+          when: inventory_hostname == _hosts | first
+          register: uri_gpg_key
+
+        - name: "Create directory for GPG keys ({{ _id }})"
+          ansible.builtin.file:
+            dest: "{{ _path | dirname }}"
+            state: directory
+            owner: 0
+            group: 0
+            mode: u=rwx,g=rx
+
+        - name: "Write GPG repo key ({{ _id }})"
+          ansible.builtin.copy:
+            dest: "{{ _path }}"
+            mode: u=rw,go=r
+            owner: 0
+            group: 0
+            content: "{{ hostvars[_hosts | first].uri_gpg_key.content }}"
+          register: copy_gpg_key
+
+    - when:
+        - ansible_pkg_mgr in ['dnf', 'zypper']
+        - uri_gpg_key is changed or copy_gpg_key is changed
+      block:
+        - &import
+          name: "Import GPG key ({{ _id }})"
+          ansible.builtin.rpm_key:
+            key: "{{ _path }}"
+      rescue:
+        - name: Extend crypto policies (FIX)
+          ansible.builtin.shell:
+            cmd: |
+              set -o errexit -o nounset -o pipefail
+
+              POLICIES="$(update-crypto-policies --show)"
+
+              if [[ "$POLICIES" =~ (^|:)SHA1RPM(:|$) ]]; then
+                exit 0
+              fi
+
+              install -o 0 -g 0 -m u=rw,go=r -D \
+                /dev/fd/0 \
+                /etc/crypto-policies/policies/modules/SHA1RPM.pmod \
+                <<<"$SHA1RPM"
+
+              update-crypto-policies --set "$POLICIES:SHA1RPM"
+
+              exit 78 # EREMCHG
+            executable: /bin/bash
+          environment:
+            SHA1RPM: |
+              hash = SHA1+
+              sign = RSA-SHA1+
+          register: shell
+          changed_when:
+            - shell.rc in [78]
+          failed_when:
+            - shell.rc not in [0, 78]
+
+        - *import
