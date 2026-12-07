@@ -7,14 +7,16 @@ repo_constraints:
     condition: >-
       {{ (features.ceph | bool is true) and (ceph.repo is defined) and (ceph.repo == 'community') }}
     hosts: >-
-      {{ (groups.get(node_group | d('node'), []) + groups.get(mon_group | d('mon'), [])
-                                                 + groups.get(mgr_group | d('mgr'), [])
-                                                 + groups.get(osd_group | d('osd'), [])) | unique }}
+      {{ [ groups.get(node_group | d('node'), [])
+         , groups.get(mon_group | d('mon'), [])
+         , groups.get(mgr_group | d('mgr'), [])
+         , groups.get(osd_group | d('osd'), []) ] | flatten | unique }}
   frr:
     condition: >-
       {{ features.evpn | bool is true }}
     hosts: >-
-      {{ (groups.get(router_group | d('router'), []) + groups.get(node_group | d('node'), [])) | unique }}
+      {{ [ groups.get(router_group | d('router'), [])
+         , groups.get(node_group | d('node'), []) ] | flatten | unique }}
   grafana:
     condition: >-
       {{ features.prometheus | bool is true }}
@@ -24,7 +26,9 @@ repo_constraints:
     condition: >-
       {{ true }}
     hosts: >-
-      {{ (groups.get(frontend_group | d('frontend'), []) + groups.get(node_group | d('node'), [])) | unique }}
+      {{ [ groups.get(frontend_group | d('frontend'), [])
+         , groups.get(node_group | d('node'), [])
+         , groups.get(grafana_group | d('grafana'), []) ] | flatten | unique }}
 
 repos_enabled_defaults: [ceph, frr, grafana, opennebula]
 
