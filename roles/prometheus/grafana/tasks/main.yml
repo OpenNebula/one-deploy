@@ -91,3 +91,7 @@
         _changed: >-
           {{ [ template_override_unit is changed
              , copy_grafana_provisioning is changed ] is any }}
+      register: systemd_service_grafana
+      until: systemd_service_grafana is success
+      retries: 3
+      delay: 10
