@@ -4,8 +4,8 @@
     - ansible.builtin.include_role:
         name: repository
       vars:
-        repos_enabled_defaults: [grafana, opennebula]
-      when: grafana_repo is undefined or opennebula_repo is undefined
+        repos_enabled_defaults: [grafana]
+      when: grafana_repo is undefined
 
 - ansible.builtin.include_role:
     name: opennebula/leader
@@ -20,7 +20,7 @@
       ansible.builtin.package:
         name: "{{ _common + _specific[ansible_os_family] }}"
       vars:
-        _common: [bash, grafana, opennebula-prometheus]
+        _common: [grafana]
         _specific:
           Debian: []
           RedHat: []
