@@ -58,6 +58,7 @@
     mode: u=rw,g=r,o=
     content: "oneadmin:{{ one_pass }}"
     backup: true
+  no_log: true
   when: one_pass is defined and one_pass is truthy
 
 - name: Configure oned (DB + ONEGATE_ENDPOINT)
