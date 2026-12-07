@@ -19,6 +19,10 @@ Role Variables
 | `force_ha`             | `bool` | `false` | Deploy OpenNebula in HA mode even with a single Frontend. |
 | `leader_attempt_count` | `int`  | `6`     | Total number of frontend probes.                          |
 
+For VIP configuration, including `one_vip` and `one_vips`, see the
+[opennebula.server role](../server/README.md). Leader discovery queries frontend
+inventory hosts directly and does not depend on these VIP settings.
+
 Dependencies
 ------------
 
