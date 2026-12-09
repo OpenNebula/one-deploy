@@ -14,13 +14,6 @@
       register: _db_wildcard
       changed_when: false
 
-    - name: Require opt-in to remove the legacy DB account
-      ansible.builtin.assert:
-        that: (_db_wildcard.stdout | int == 0) or (db_socket_remove_wildcard | bool)
-        fail_msg: >-
-          The legacy oneadmin@% account exists. Confirm that no clients need it,
-          then set db_socket_remove_wildcard to true to migrate this installation.
-
     - name: Check for legacy global DB grants
       ansible.builtin.command:
         argv:
@@ -53,7 +46,7 @@
         _db_grant_escape: '\'
       changed_when: false
 
-    - name: Verify the local OpenNebula socket login before removing the legacy account
+    - name: Verify the local OpenNebula socket login
       ansible.builtin.command:
         argv:
           - runuser
@@ -68,9 +61,10 @@
           - --execute
           - SELECT CURRENT_USER()
       changed_when: false
-      when: _db_wildcard.stdout | int > 0
 
     - name: Remove the legacy wildcard DB account
       ansible.builtin.command:
         argv: [mysql, --protocol=socket, --execute, "DROP USER IF EXISTS 'oneadmin'@'%'"]
-      when: _db_wildcard.stdout | int > 0
+      when:
+        - _db_wildcard.stdout | int > 0
+        - db_socket_remove_wildcard | bool
