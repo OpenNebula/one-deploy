@@ -84,7 +84,7 @@
         cmd: |
           {{ _onedb_command }} version -t '{{ db_backend_types[db_backend] }}' \
                         -u '{{ db_owner }}' \
-                        -p {{ _onedb_password | quote }} \
+                        {{ _onedb_password_args }} \
                         -d '{{ db_name }}'
         executable: /bin/bash
       changed_when: false
@@ -125,7 +125,7 @@
                                --federated \
                                -t '{{ db_backend_types[db_backend] }}' \
                                -u '{{ db_owner }}' \
-                               -p {{ _onedb_password | quote }} \
+                               {{ _onedb_password_args }} \
                                -d '{{ db_name }}' '/var/tmp/db_master-{{ inventory_hostname }}.sql'
                 executable: /bin/bash
               changed_when: true
@@ -159,7 +159,7 @@
                                                              --federated \
                                                              -t '{{ db_backend_types[db_backend] }}' \
                                                              -u '{{ db_owner }}' \
-                                                             -p {{ _onedb_password | quote }} \
+                                                             {{ _onedb_password_args }} \
                                                              -d '{{ db_name }}' /dev/fd/0
             executable: /bin/bash
           changed_when: true

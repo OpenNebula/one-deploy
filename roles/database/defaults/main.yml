@@ -15,7 +15,7 @@ db_password: opennebula
 db_auth: password
 db_socket_remove_wildcard: false
 
-# Keep the restore pipeline's archive reader privileged while onedb uses the
-# local oneadmin identity. An explicit empty password prevents a CLI prompt.
-_onedb_command: "{{ 'runuser -u oneadmin -- onedb' if db_auth == 'unix_socket' else 'onedb' }}"
-_onedb_password: "{{ '' if db_auth == 'unix_socket' else db_password }}"
+# Run onedb as the socket account while keeping the archive reader privileged.
+# onedb rejects an empty -p argument and reads ONE_DB_PASSWORD when needed.
+_onedb_command: "{{ 'runuser -u oneadmin -- env ONE_DB_PASSWORD= onedb' if db_auth == 'unix_socket' else 'onedb' }}"
+_onedb_password_args: "{{ '' if db_auth == 'unix_socket' else '-p ' ~ (db_password | quote) }}"
