@@ -3,23 +3,26 @@ dns_resolvers:
   unbound:
     # NOTE: This is not YAML!
     config: |
+      {% set forward_zones = _servers_per_zone.items() | selectattr('1', 'truthy') | list -%}
+
       server:
           chroot: ""
           interface: 127.0.0.1
+      {% if forward_zones | selectattr('0', 'match', '(?i)^test[.]?$') | count > 0 %}
+          local-zone: "test." transparent
+      {% endif %}
       {% for h, a in _hosts.items() %}
-          local-data: "{{ h }}. IN A {{ a }}"
+          local-data: "{{ h.rstrip('.') }}. IN A {{ a }}"
       {% endfor %}
 
-      {% for z, s in _servers_per_zone.items() %}
-      {% if s | count > 0 %}
+      {% for z, s in forward_zones %}
       forward-zone:
-          name: "{{ z }}"
+          name: "{{ z.rstrip('.') }}."
           forward-first: no
       {% for a in s | map(attribute='server') %}
           forward-addr: "{{ a }}"
       {% endfor %}
 
-      {% endif %}
       {% endfor %}
 
 dns_resolver: unbound
