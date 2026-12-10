@@ -79,11 +79,12 @@
             remote_src: true
 
     - name: Get DB version info (fed)
+      no_log: "{{ db_auth != 'unix_socket' }}"
       ansible.builtin.shell:
         cmd: |
-          onedb version -t '{{ db_backend_types[db_backend] }}' \
+          {{ _onedb_command }} version -t '{{ db_backend_types[db_backend] }}' \
                         -u '{{ db_owner }}' \
-                        -p '{{ db_password }}' \
+                        {{ _onedb_password_args }} \
                         -d '{{ db_name }}'
         executable: /bin/bash
       changed_when: false
@@ -117,13 +118,14 @@
             - *remove_db_master_sql_gz
           block:
             - name: Create DB backup (fed)
+              no_log: "{{ db_auth != 'unix_socket' }}"
               ansible.builtin.shell:
                 cmd: |
-                  onedb backup -f \
+                  {{ _onedb_command }} backup -f \
                                --federated \
                                -t '{{ db_backend_types[db_backend] }}' \
                                -u '{{ db_owner }}' \
-                               -p '{{ db_password }}' \
+                               {{ _onedb_password_args }} \
                                -d '{{ db_name }}' '/var/tmp/db_master-{{ inventory_hostname }}.sql'
                 executable: /bin/bash
               changed_when: true
@@ -149,14 +151,15 @@
               become: false
 
         - name: Restore DB backup (fed)
+          no_log: "{{ db_auth != 'unix_socket' }}"
           ansible.builtin.shell:
             cmd: |
               set -o errexit -o pipefail
-              zcat '{{ _db_master_sql_gz }}' | onedb restore {{ '-f' if _force is sameas true else '' }} \
+              zcat '{{ _db_master_sql_gz }}' | {{ _onedb_command }} restore {{ '-f' if _force is sameas true else '' }} \
                                                              --federated \
                                                              -t '{{ db_backend_types[db_backend] }}' \
                                                              -u '{{ db_owner }}' \
-                                                             -p '{{ db_password }}' \
+                                                             {{ _onedb_password_args }} \
                                                              -d '{{ db_name }}' /dev/fd/0
             executable: /bin/bash
           changed_when: true

@@ -1,7 +1,12 @@
 ---
 - name: Check if DB backend is supported
   ansible.builtin.assert:
-    that: db_backend in db_supported_backends
+    that:
+      - db_backend in db_supported_backends
+      - db_auth in ['password', 'unix_socket']
+      - db_auth != 'unix_socket' or db_backend == 'MariaDB'
+      - db_auth != 'unix_socket' or db_owner == 'oneadmin'
+      - db_auth != 'unix_socket' or db_name is match('^[a-zA-Z0-9_]+$')
 
 - name: Install DB packages
   ansible.builtin.package:
@@ -59,3 +64,11 @@
         _become_user:
           MariaDB: root
       changed_when: false
+      no_log: true
+      when: db_auth == 'password'
+
+    - name: Configure socket authentication for OpenNebula
+      ansible.builtin.include_tasks: unix_socket.yml
+      when:
+        - db_auth == 'unix_socket'
+        - not ansible_check_mode

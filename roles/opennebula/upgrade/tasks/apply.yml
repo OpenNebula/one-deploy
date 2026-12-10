@@ -31,6 +31,13 @@
         - cmd: onecfg upgrade
       changed_when: true
 
+    - name: Load defaults from the database role
+      ansible.builtin.include_role:
+        name: database
+        tasks_from: empty.yml
+        public: true
+      run_once: true
+
     - when: inventory_hostname == leader
       block:
         - name: Backup and upgrade OpenNebula database
@@ -38,17 +45,10 @@
             cmd: "{{ item.cmd }}"
             executable: /bin/bash
           loop:
-            - cmd: onedb upgrade -v
+            - cmd: "{{ _onedb_command }} upgrade -v"
             - cmd: sleep 2
-            - cmd: onedb fsck
+            - cmd: "{{ _onedb_command }} fsck"
           changed_when: true
-
-    - name: Load defaults from the database role
-      ansible.builtin.include_role:
-        name: database
-        tasks_from: empty.yml
-        public: true
-      run_once: true
 
     - when: federation.role in ['SLAVE']
       block:
