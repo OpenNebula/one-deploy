@@ -6,6 +6,9 @@
       {% if _domains | count > 0 %}
       search {{ _domains | join(' ') }}
       {% endif %}
+
+    _resolv_conf_needs_update: >-
+      {{ stat_resolv_conf.stat.checksum | d('') != (_resolv_conf_content | hash('sha1')) }}
   block:
     - name: Stat /etc/resolv.conf
       ansible.builtin.stat:
@@ -17,9 +20,7 @@
         checksum_algorithm: sha1
       register: stat_resolv_conf
 
-    - when: (stat_resolv_conf.stat is defined and stat_resolv_conf.stat.checksum is undefined)
-            or
-            (stat_resolv_conf.stat.checksum != _resolv_conf_content | hash('sha1'))
+    - when: _resolv_conf_needs_update
       block:
         - name: Unprotect /etc/resolv.conf
           ansible.builtin.file:
@@ -49,6 +50,7 @@
       ansible.builtin.file:
         path: /etc/resolv.conf
         attributes: +i
+      when: _resolv_conf_needs_update or 'immutable' not in (stat_resolv_conf.stat.attributes | d([]))
 
 - vars:
     _authselect_managed: >-

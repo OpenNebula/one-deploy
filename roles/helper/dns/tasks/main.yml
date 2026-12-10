@@ -5,7 +5,9 @@
   vars:
     _grouped_servers: >-
       {{ dns | selectattr('server', 'defined')
+             | rejectattr('zone', 'none')
              | groupby('zone', default='.')
+             | rejectattr('0', 'falsy')
              | items2dict(key_name=0, value_name=1) }}
     _servers_per_zone: >-
       {{

@@ -39,15 +39,37 @@
                              | map('unique')
                              | map('join', ' ') }}
 
-    # Extract addresses for possible hostnames.
-    _new_addresses: >-
+    # Keep one candidate per hostname, including when a fact is missing.
+    _inventory_addresses: >-
       {{ _new_hostnames_fqdn | map('extract', hostvars, ['ansible_host'])
-                             | map('d') }}
+                             | map('d', '', true) }}
 
-    # Assemble a list of valid address/hostname tuples.
+    _ipv4_facts: >-
+      {{ _new_hostnames_fqdn | map('extract', hostvars, ['ansible_facts',
+                                                         'default_ipv4',
+                                                         'address'])
+                             | map('d', '', true) }}
+    _new_ipv4: >-
+      {{ _inventory_addresses | zip(_ipv4_facts)
+                              | map('select', 'ansible.utils.ipv4_address')
+                              | map('first')
+                              | map('d', '') }}
+
+    _ipv6_facts: >-
+      {{ _new_hostnames_fqdn | map('extract', hostvars, ['ansible_facts',
+                                                         'default_ipv6',
+                                                         'address'])
+                             | map('d', '', true) }}
+    _new_ipv6: >-
+      {{ _inventory_addresses | zip(_ipv6_facts)
+                              | map('select', 'ansible.utils.ipv6_address')
+                              | map('first')
+                              | map('d', '') }}
+
+    # Pair addresses with hostnames before dropping empty entries.
     _new_items: >-
-      {{ _new_addresses | zip(_new_hostnames)
-                        | selectattr(0, 'truthy') }}
+      {{ [ _new_ipv4 | zip(_new_hostnames) | list
+         , _new_ipv6 | zip(_new_hostnames) | list ] | flatten(1) | selectattr('0', 'truthy') }}
 
     _new_lines: >-
       {{ _new_items | map('join', ' ') }}
