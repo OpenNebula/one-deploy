@@ -1,22 +1,24 @@
 Role: opennebula.deploy.opennebula.leader
 =========================================
 
-A role that detects the Leader.
+A role that sets `leader` to the inventory hostname of the elected OpenNebula leader.
+In HA mode, it queries the frontends in inventory order with `onezone show --json`
+and stops after the first response that identifies exactly one leader in the zone's
+frontend group. A single frontend in standalone mode is selected directly.
 
 Requirements
 ------------
 
-N/A
+HA discovery requires access to the frontend CLI and its local oneadmin credentials.
 
 Role Variables
 --------------
 
-| Name              | Type   | Default    | Example       | Description                                               |
-|-------------------|--------|------------|---------------|-----------------------------------------------------------|
-| `frontend_group`  | `str`  | `frontend` |               | Custom name of the Frontend group in the inventory.       |
-| `one_vip`         | `str`  | undefined  | `10.11.12.13` | When OpenNebula is in HA mode it points to the Leader.    |
-| `ping_port`       | `int`  | `22`       |               | TCP port to check while detecting the Leader.             |
-| `force_ha`        | `bool` | `false`    |               | Deploy OpenNebula in HA mode even with a single Frontend. |
+| Name                   | Type   | Default    | Description                                               |
+|------------------------|--------|------------|-----------------------------------------------------------|
+| `frontend_group`       | `str`  | `frontend` | Custom name of the Frontend group in the inventory.       |
+| `force_ha`             | `bool` | `false`    | Deploy OpenNebula in HA mode even with a single Frontend. |
+| `leader_attempt_count` | `int`  | `6`        | Total number of frontend probes.                          |
 
 Dependencies
 ------------

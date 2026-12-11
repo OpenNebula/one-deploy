@@ -1,0 +1,63 @@
+---
+- vars:
+    _frontends: "{{ federation.groups.frontend }}"
+    _next_frontend_index: "{{ (leader_attempt | int) % (_frontends | count) }}"
+  block:
+    - name: Select the frontend to probe
+      ansible.builtin.set_fact:
+        leader: "{{ _frontends[_next_frontend_index | int] }}"
+
+    - when: (_frontends | count > 1) or (force_ha | bool)
+      block:
+        - name: Query the FE's local OpenNebula API
+          ansible.builtin.command:
+            argv: [onezone, show, "{{ zone_name }}", --json]
+          delegate_to: "{{ leader }}"
+          register: command_onezone_show
+          changed_when: false
+          ignore_unreachable: true
+          any_errors_fatal: false
+
+        - name: Require a reachable FE
+          ansible.builtin.assert:
+            that: command_onezone_show is reachable
+            fail_msg: "{{ command_onezone_show.msg | d('FE is unreachable') }}"
+
+        - name: Detect the Leader
+          ansible.builtin.set_fact:
+            leader: "{{ _leader }}"
+          failed_when: (_leaders | count != 1) or (_leader is falsy)
+          vars:
+            _document: >-
+              {{ command_onezone_show.stdout | from_json }}
+            _server_pool: >-
+              {{ _document.ZONE.SERVER_POOL | d({}, true) }}
+            _peers: >-
+              {{ [_server_pool.SERVER | d([])] | flatten | list }}
+            _leaders: >-
+              {{ _peers | selectattr('STATE', 'defined')
+                        | selectattr('STATE', 'in', ['3', 3])
+                        | list }}
+            _leader: >-
+              {{ _leaders | selectattr('NAME', 'defined')
+                          | selectattr('NAME', 'in', _frontends)
+                          | map(attribute='NAME')
+                          | first
+                          | d('') }}
+  rescue:
+    - name: Advance to the next FE
+      ansible.builtin.set_fact:
+        leader_attempt: "{{ leader_attempt | int + 1 }}"
+
+    - name: Abort after timeout
+      ansible.builtin.fail:
+      when: leader_attempt | int >= leader_attempt_count | int
+
+    - name: Pause for 10 seconds
+      ansible.builtin.pause:
+        seconds: 10
+      when: _next_frontend_index | int == 0
+
+    - name: Continue the retry loop
+      ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/_recurse.yml"
