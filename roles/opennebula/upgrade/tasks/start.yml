@@ -35,6 +35,10 @@
     - inventory_hostname != leader
   block: *Enable_FEs
 
+- ansible.builtin.include_role:
+    name: opennebula/leader
+  run_once: true
+
 - when: inventory_hostname == leader
   become: true
   become_user: oneadmin
