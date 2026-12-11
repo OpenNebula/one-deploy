@@ -1,5 +1,17 @@
 ---
-- tags: [preinstall]
+- when: inventory_hostname in _kvm_nodes and _kvm_nodes.0 is defined
+  vars:
+    _kvm_nodes: >-
+      {{ (federation.groups.node | map('extract', hostvars)
+                                 | selectattr('node_hv', 'undefined')
+                                 | map(attribute='inventory_hostname')
+                                 | list)
+                                 +
+         (federation.groups.node | map('extract', hostvars)
+                                 | selectattr('node_hv', 'defined')
+                                 | selectattr('node_hv', 'in', hv_types)
+                                 | map(attribute='inventory_hostname')
+                                 | list) }}
   block:
     - ansible.builtin.include_role:
         name: repository
@@ -18,12 +30,12 @@
               Debian: [needrestart]
               RedHat: []
               Suse: []
-          register: package_node_kvm
-          until: package_node_kvm is success
+          register: package_kvm
+          until: package_kvm is success
           retries: 12
           delay: 5
 
-    - when: package_node_kvm is changed
+    - when: package_kvm is changed
       vars:
         _kernel_releases_before: >-
           {{ find_kernel_markers_before.files | map(attribute='path')
@@ -57,12 +69,18 @@
           ansible.builtin.find: *find_kernel_markers
           register: find_kernel_markers_after
 
-        - when: (kvm_ok_to_reboot | bool) and (_added_kernel_releases | count != 0)
-          block:
+        - when: _added_kernel_releases | count != 0
+          block: &reboot_now_or_later
             - name: Reboot (NOW)
               ansible.builtin.reboot: {}
+              when: kvm_ok_to_reboot | bool
 
-        - when: (kvm_ok_to_reboot | bool) and (_added_kernel_releases | count == 0)
+            - name: Mark this Node to be rebooted during helper/kernel role execution
+              ansible.builtin.set_fact:
+                kernel_need_to_reboot: true
+              when: not (kvm_ok_to_reboot | bool)
+
+        - when: _added_kernel_releases | count == 0
           block:
             - name: Check if OS needs reboot
               ansible.builtin.command:
@@ -90,6 +108,5 @@
                 _result: "{{ command_needs_reboot }}"
               register: command_needs_reboot
 
-            - name: Reboot (NOW)
-              ansible.builtin.reboot: {}
-              when: command_needs_reboot is changed
+            - when: command_needs_reboot is changed
+              block: *reboot_now_or_later

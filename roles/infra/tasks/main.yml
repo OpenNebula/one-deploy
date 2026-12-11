@@ -1,19 +1,7 @@
 ---
-- name: Install required OS packages
-  ansible.builtin.package:
-    name: "{{ _common + _specific[ansible_os_family] }}"
-  vars:
-    _common: [acl]
-    _specific:
-      Debian: [genisoimage, python3-libvirt, python3-lxml, qemu-utils]
-      RedHat: [genisoimage, python3-libvirt, python3-lxml, qemu-img]
-      Suse: [mkisofs, "{{ _python }}-libvirt-python", "{{ _python }}-lxml", qemu-ovmf-x86_64, qemu-tools]
-    _python: >-
-      {{ ansible_python_interpreter | d('/usr/bin/python3') | basename | replace('.', '') }}
-  register: package
-  until: package is success
-  retries: 12
-  delay: 5
+- ansible.builtin.import_tasks:
+    file: "{{ role_path }}/tasks/install.yml"
+  when: package_infra is undefined
 
 - name: List defined VMs
   community.libvirt.virt:

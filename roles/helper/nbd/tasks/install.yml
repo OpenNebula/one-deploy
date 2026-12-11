@@ -1,0 +1,19 @@
+---
+- when:
+    - nbd is defined
+    - nbd is sequence
+    - nbd | count > 0
+  block:
+    - name: Install required OS packages
+      ansible.builtin.package:
+        name: "{{ _common + _specific[ansible_os_family] }}"
+      vars:
+        _common: []
+        _specific:
+          Debian: [nbd-client]
+          RedHat: [nbd]
+          Suse: [nbd]
+      register: package_helper_nbd
+      until: package_helper_nbd is success
+      retries: 12
+      delay: 5

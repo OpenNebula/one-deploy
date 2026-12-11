@@ -1,0 +1,105 @@
+---
+- name: Compute facts
+  ansible.builtin.set_fact:
+    repo_pre_enable: >-
+      {{ [ opennebula_repo_pre_enable_defaults
+         , repo_pre_enable_defaults
+         , opennebula_repo_pre_enable
+         , repo_pre_enable ] | combine(recursive=true) }}
+
+- vars:
+    # RedHat
+
+    _subscription_manager: >-
+      {{ repo_pre_enable[ansible_distribution].subscription_manager[ansible_distribution_major_version]
+         | d([])
+         | map('replace', "'", '') }}
+
+    _config_manager: >-
+      {{ repo_pre_enable[ansible_distribution].config_manager[ansible_distribution_major_version]
+         | d([])
+         | map('replace', "'", '') }}
+
+    # Suse
+
+    _suse_connect: >-
+      {{ repo_pre_enable[ansible_distribution].suse_connect[ansible_distribution_major_version]
+         | d([])
+         | map('replace', "'", '') }}
+
+    # Common
+
+    _extra_repos: >-
+      {{ repo_pre_enable[ansible_distribution].extra_repos[ansible_distribution_major_version]
+         | d([]) }}
+
+    _extra_rpms: >-
+      {{ repo_pre_enable[ansible_distribution].extra_rpms[ansible_distribution_major_version]
+         | d([])
+         | map('replace', "'", '') }}
+  block:
+    - name: Enable required extra repos
+      ansible.builtin.shell:
+        cmd: "{{ _cmd[ansible_os_family].cmd.splitlines() | reject('match', '^\\s*$') | join('\n') }}"
+        executable: /bin/bash
+      changed_when: false
+      register: shell
+      until: shell is success
+      retries: 12
+      delay: 5
+      when: _cmd[ansible_os_family].cmd is not none
+      vars:
+        _cmd:
+          Debian:
+            cmd: null
+
+          RedHat:
+            cmd: |
+              set -x -o errexit
+
+              {% if _subscription_manager | count > 0 %}
+              subscription-manager repos {{ _subscription_manager | map('regex_replace', '^(.*)$', "--enable '\g<1>'") | join(' ') }}
+              {% endif %}
+
+              {% for v in _extra_repos %}
+              dnf config-manager --add-repo '{{ v.uri }}'
+              {% endfor %}
+
+              {% if _extra_rpms | count > 0 %}
+              dnf install -y {{ _extra_rpms | map('regex_replace', '^(.*)$', "'\g<1>'") | join(' ') }}
+              {% endif %}
+
+              {% if _config_manager | count > 0 %}
+              dnf config-manager -y --enable {{ _config_manager | map('regex_replace', '^(.*)$', "'\g<1>'") | join(' ') }}
+              {% endif %}
+
+          Suse:
+            cmd: |
+              set -x -o errexit
+
+              {% if _suse_connect | count > 0 %}
+              command -v jq >/dev/null || { echo "jq is required to register SLES extensions" >&2; exit 1; }
+              STATUS=$(SUSEConnect --status)
+              {% for v in _suse_connect %}
+              if echo "$STATUS" | jq -re 'map(select(.identifier == "{{ v.split('/')[0] }}"))[0].status != "Registered"'; then
+                SUSEConnect --product '{{ v }}'
+              fi
+              {% endfor %}
+              {% endif %}
+
+              {% if _extra_repos | count > 0 %}
+              REFRESH=false
+              {% for v in _extra_repos %}
+              if ! zypper repos '{{ v.alias }}' 2>/dev/null; then
+                zypper --non-interactive --gpg-auto-import-keys addrepo '{{ v.uri }}' '{{ v.alias }}'
+                REFRESH=true
+              fi
+              {% endfor %}
+              if [[ "$REFRESH" == true ]]; then
+                zypper --non-interactive --gpg-auto-import-keys refresh
+              fi
+              {% endif %}
+
+              {% if _extra_rpms | count > 0 %}
+              zypper --non-interactive --gpg-auto-import-keys install -y {{ _extra_rpms | map('regex_replace', '^(.*)$', "'\g<1>'") | join(' ') }}
+              {% endif %}

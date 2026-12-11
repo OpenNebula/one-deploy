@@ -1,0 +1,232 @@
+---
+- when: inventory_hostname in groups.get(infra_group | d('infra'), [])
+  block:
+    - ansible.builtin.include_role:
+        name: infra
+        tasks_from: install
+      tags: [infra]
+
+
+- when: inventory_hostname in [ groups.get(mon_group | d('mon'), [])
+                              , groups.get(mgr_group | d('mgr'), [])
+                              , groups.get(osd_group | d('osd'), []) ] | flatten
+  block:
+    - ansible.builtin.include_role:
+        name: ceph/repository
+      tags: [ceph]
+      when:
+        - features.ceph | bool # disabled by default
+
+    - ansible.builtin.include_role:
+        name: ceph/cephadm
+        tasks_from: install
+      tags: [ceph]
+      when:
+        - features.ceph | bool # disabled by default
+
+
+- when: inventory_hostname in [ groups.get(frontend_group | d('frontend'), [])
+                              , groups.get(node_group | d('node'), []) ] | flatten
+  block:
+    - ansible.builtin.include_role:
+        name: helper/dns
+        tasks_from: install
+      tags: [dns]
+
+    - ansible.builtin.include_role:
+        name: helper/nbd
+        tasks_from: install
+      tags: [nbd]
+
+    - ansible.builtin.include_role:
+        name: helper/iscsi
+        tasks_from: install
+      tags: [iscsi]
+
+    - ansible.builtin.include_role:
+        name: helper/mkfs
+        tasks_from: install
+      tags: [mkfs]
+
+    - ansible.builtin.include_role:
+        name: helper/fstab
+        tasks_from: install
+      tags: [fstab]
+
+    - ansible.builtin.include_role:
+        name: openvswitch
+        tasks_from: install
+      tags: [openvswitch]
+
+
+- when: inventory_hostname in groups.get(frontend_group | d('frontend'), [])
+  block:
+    - ansible.builtin.include_role:
+        name: database
+        tasks_from: install
+
+    - ansible.builtin.include_role:
+        name: opennebula/server
+        tasks_from: install
+
+    - ansible.builtin.include_role:
+        name: gate
+        tasks_from: install
+      tags: [gate]
+      when:
+        - features.gate | bool # enabled by default
+
+    - ansible.builtin.include_role:
+        name: flow
+        tasks_from: install
+      tags: [flow]
+      when:
+        - features.flow | bool # enabled by default
+        - features.gate | bool # enabled by default
+
+    - ansible.builtin.include_role:
+        name: form
+        tasks_from: install
+      tags: [form]
+      when:
+        - features.form | bool # enabled by default
+        - one_version is version('7.1.80', '>=')
+        # NOTE: Due to too old version of ruby in SLES 15 OneForm is unsupported.
+        - not (ansible_distribution == 'SLES' and ansible_distribution_major_version == '15')
+
+    - ansible.builtin.include_role:
+        name: helper/certs
+        tasks_from: install
+      tags: [gui]
+      when:
+        - ssl.generate_cert is defined
+        - ssl.generate_cert | bool
+
+    - when:
+        - features.gui | bool # enabled by default
+      tags: [gui]
+      block:
+        - ansible.builtin.include_role:
+            name: gui
+            tasks_from: install
+
+        - ansible.builtin.include_role:
+            name: gui
+            tasks_from: "install-{{ web_server }}"
+          when:
+            - ssl is defined
+            - ssl.web_server | d('apache') == web_server
+          loop: [apache, nginx]
+          loop_control: { loop_var: web_server }
+
+    - ansible.builtin.include_role:
+        name: prometheus/server
+        tasks_from: install
+      tags: [prometheus]
+      when:
+        - features.prometheus | bool # disabled by default
+
+    - ansible.builtin.include_role:
+        name: ks
+        tasks_from: install
+      tags: [ks]
+      when:
+        - features.ks | bool # disabled by default
+        - features.gate | bool # enabled by default
+        - one_version is version('7.2.1', '>=')
+
+    - ansible.builtin.include_role:
+        name: helper/vmdns
+        tasks_from: install
+      tags: [vmdns]
+
+    - name: Install extra packages on FEs
+      ansible.builtin.package:
+        name: "{{ install_extra_frontend_pkgs[ansible_os_family] }}"
+      register: package_extra_frontend_pkgs
+      until: package_extra_frontend_pkgs is success
+      retries: 12
+      delay: 5
+      when:
+        - install_extra_frontend_pkgs[ansible_os_family] | d([]) | count > 0
+        - package_extra_frontend_pkgs is undefined
+
+
+- when: inventory_hostname in groups.get(node_group | d('node'), [])
+  block:
+    - ansible.builtin.include_role:
+        name: ceph/repository
+      tags: [ceph]
+      when:
+        - features.ceph | bool # disabled by default
+
+    - ansible.builtin.include_role:
+        name: ceph/node
+        tasks_from: install
+      tags: [ceph]
+      when:
+        - features.ceph | bool # disabled by default
+
+    - ansible.builtin.include_role:
+        name: helper/pci
+        tasks_from: install
+      tags: [pci, pci_passthrough]
+
+    - ansible.builtin.include_role:
+        name: openvswitch
+        tasks_from: install-selinux
+      tags: [openvswitch]
+
+    - ansible.builtin.include_role:
+        name: kvm
+        tasks_from: install
+      vars:
+        kvm_ok_to_reboot: >-
+          {{ (hostvars[inventory_hostname].kvm_ok_to_reboot | d(true) | bool)
+             and not (kernel_ok_to_reboot | d(false) | bool) }}
+
+    - ansible.builtin.include_role:
+        name: lxc
+        tasks_from: install
+      vars:
+        lxc_ok_to_reboot: >-
+          {{ (hostvars[inventory_hostname].lxc_ok_to_reboot | d(true) | bool)
+             and not (kernel_ok_to_reboot | d(false) | bool) }}
+
+    - ansible.builtin.include_role:
+        name: prometheus/exporter
+        tasks_from: install
+      tags: [prometheus]
+      when:
+        - features.prometheus | bool # disabled by default
+
+    - name: Install extra packages on HVs
+      ansible.builtin.package:
+        name: "{{ install_extra_node_pkgs[ansible_os_family] }}"
+      register: package_extra_node_pkgs
+      until: package_extra_node_pkgs is success
+      retries: 12
+      delay: 5
+      when:
+        - install_extra_node_pkgs[ansible_os_family] | d([]) | count > 0
+        - package_extra_node_pkgs is undefined
+
+
+- when: inventory_hostname in [ groups.get(node_group | d('node'), [])
+                              , groups.get(router_group | d('router'), []) ] | flatten
+  block:
+    - ansible.builtin.include_role:
+        name: frr/common
+        tasks_from: install
+      when:
+        - features.evpn | bool # disabled by default
+
+
+- when: inventory_hostname in groups.get(grafana_group | d('grafana'), [])
+  block:
+    - ansible.builtin.include_role:
+        name: prometheus/grafana
+        tasks_from: install
+      tags: [grafana]
+      when:
+        - features.prometheus | bool # disabled by default

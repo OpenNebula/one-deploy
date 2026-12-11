@@ -1,0 +1,10 @@
+---
+install_extra_frontend_pkgs:
+  Debian: []
+  RedHat: []
+  Suse: []
+
+install_extra_node_pkgs:
+  Debian: []
+  RedHat: []
+  Suse: []
