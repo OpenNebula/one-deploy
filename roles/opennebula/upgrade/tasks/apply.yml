@@ -6,11 +6,13 @@
       vars:
         repos_enabled_defaults: [opennebula]
 
-- when: inventory_hostname in federation.groups.frontend
+- when:
+    - inventory_hostname in federation.groups.frontend
+    - opennebula_upgrade_os_packages.frontend | count > 0
   block:
     - name: Upgrade OpenNebula OS packages (fe)
       ansible.builtin.package:
-        name: "{{ opennebula_upgrade_os_packages.frontend | select | unique }}"
+        name: "{{ opennebula_upgrade_os_packages.frontend }}"
         state: latest # noqa package-latest
       register: package
       until: package is success
@@ -64,11 +66,13 @@
             tasks_from: sync_ha.yml
           vars: { _force: true }
 
-- when: inventory_hostname in federation.groups.node
+- when:
+    - inventory_hostname in federation.groups.node
+    - opennebula_upgrade_os_packages.node | count > 0
   block:
     - name: Upgrade OpenNebula OS packages (hv)
       ansible.builtin.package:
-        name: "{{ opennebula_upgrade_os_packages.node | select | unique }}"
+        name: "{{ opennebula_upgrade_os_packages.node }}"
         state: latest # noqa package-latest
       register: package
       until: package is success

@@ -13,11 +13,11 @@
 
           AFTER="$(onehost list --list ID,NAME,STAT --csv --no-header | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
+
+          exit 0
         executable: /bin/bash
       vars:
         _this: >-
@@ -52,17 +52,15 @@
             exit 1
           fi
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
+
+          exit 0
         executable: /bin/bash
       vars:
         _units: >-
-          {{ opennebula_upgrade_systemd_units.frontend | select
-                                                       | unique
-                                                       | join(' ') }}
+          {{ opennebula_upgrade_systemd_units.frontend | join(' ') }}
       register: shell_disable_fe_services
       changed_when:
         - shell_disable_fe_services.rc in [78]

@@ -13,17 +13,15 @@
 
           AFTER="$(systemctl list-units {{ _units }} --state=active --no-legend --no-pager | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
+
+          exit 0
         executable: /bin/bash
       vars:
         _units: >-
-          {{ opennebula_upgrade_systemd_units.frontend | select
-                                                       | unique
-                                                       | join(' ') }}
+          {{ opennebula_upgrade_systemd_units.frontend | join(' ') }}
       register: shell_enable_fe_services
       changed_when:
         - shell_enable_fe_services.rc in [78]
@@ -34,6 +32,9 @@
     - inventory_hostname in federation.groups.frontend
     - inventory_hostname != leader
   block: *Enable_FEs
+
+- ansible.builtin.include_role:
+    name: opennebula/leader
 
 - when: inventory_hostname == leader
   become: true
@@ -62,11 +63,11 @@
 
           AFTER="$(onehost list --list ID,NAME,STAT --csv --no-header | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
+
+          exit 0
         executable: /bin/bash
       vars:
         _this: >-

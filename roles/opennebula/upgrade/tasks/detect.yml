@@ -1,0 +1,48 @@
+---
+- name: Slurp OpenNebula version
+  ansible.builtin.slurp:
+    path: "{{ _remotes_dir }}/VERSION"
+  vars:
+    _fe_remotes_dir: >-
+      /var/lib/one/remotes/
+
+    _hv_remotes_dir: >-
+      {{ '/var/lib/one-remotes/'
+         if one_version is version('7.5.80', '>=') else
+         '/var/tmp/one/' }}
+
+    _remotes_dir: >-
+      {{ _fe_remotes_dir
+         if (inventory_hostname in federation.groups.frontend) else
+         _hv_remotes_dir }}
+  register: slurp_one_version
+
+- block:
+    - name: Populate package facts
+      ansible.builtin.package_facts: {}
+
+    - name: Populate service facts
+      ansible.builtin.service_facts: {}
+
+- name: Detect upgradables
+  ansible.builtin.set_fact:
+    opennebula_upgrade_detected_version: >-
+      {{ slurp_one_version.content | b64decode | trim }}
+
+    opennebula_upgrade_os_packages:
+      frontend: >-
+        {{ opennebula_upgrade_os_packages.frontend | select
+                                                   | unique
+                                                   | select('in', ansible_facts.packages)
+                                                   | list }}
+      node: >-
+        {{ opennebula_upgrade_os_packages.node | select
+                                               | unique
+                                               | select('in', ansible_facts.packages)
+                                               | list }}
+    opennebula_upgrade_systemd_units:
+      frontend: >-
+        {{ opennebula_upgrade_systemd_units.frontend | select
+                                                     | unique
+                                                     | select('in', ansible_facts.services)
+                                                     | list }}
