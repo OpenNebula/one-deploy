@@ -1,0 +1,16 @@
+---
+- when: vmdns_server in ['resolved']
+  block:
+    - name: Install required OS packages
+      ansible.builtin.package:
+        name: "{{ _common + _specific[ansible_os_family] }}"
+      vars:
+        _common: [acl]
+        _specific:
+          Debian: []
+          RedHat: []
+          Suse: []
+      register: package_helper_vmdns
+      until: package_helper_vmdns is success
+      retries: 12
+      delay: 5

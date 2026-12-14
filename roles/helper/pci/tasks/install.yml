@@ -1,0 +1,18 @@
+---
+- when:
+    - pci_devices is sequence
+    - pci_devices | count > 0
+  block:
+    - name: Install required OS packages
+      ansible.builtin.package:
+        name: "{{ _common + _specific[ansible_os_family] }}"
+      vars:
+        _common: [bash, coreutils, driverctl, grep, pciutils, psmisc]
+        _specific:
+          Debian: [iproute2]
+          RedHat: [iproute]
+          Suse: [iproute2]
+      register: package_helper_pci
+      until: package_helper_pci is success
+      retries: 12
+      delay: 5

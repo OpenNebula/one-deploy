@@ -4,52 +4,9 @@
     - mkfs is sequence
     - mkfs | count > 0
   block:
-    - name: Install required OS packages
-      ansible.builtin.package:
-        name: "{{ (_known + _common + _specific[ansible_os_family]) | select | unique }}"
-      vars:
-        _fstype_to_package:
-          Debian:
-            btrfs: btrfs-progs
-            ext2: e2fsprogs
-            ext3: e2fsprogs
-            ext4: e2fsprogs
-            lvm: lvm2
-            swap: util-linux
-            vfat: dosfstools
-            xfs: xfsprogs
-          RedHat:
-            btrfs: btrfs-progs
-            ext2: e2fsprogs
-            ext3: e2fsprogs
-            ext4: e2fsprogs
-            lvm: lvm2
-            swap: util-linux
-            vfat: dosfstools
-            xfs: xfsprogs
-          Suse:
-            btrfs: btrfsprogs
-            ext2: e2fsprogs
-            ext3: e2fsprogs
-            ext4: e2fsprogs
-            lvm: lvm2
-            swap: util-linux
-            vfat: dosfstools
-            xfs: xfsprogs
-        _known: >-
-          {%- set output = [] -%}
-          {%- for fstype in mkfs | map(attribute='fstype') -%}
-          {{- output.append(_fstype_to_package[ansible_os_family][fstype] | d(None)) -}}
-          {%- endfor -%}
-          {{- output -}}
-        _common: [util-linux] # provides lsblk and wipefs
-        _specific:
-          Debian: []
-          RedHat: []
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_helper_mkfs is undefined
 
     - name: Query lsblk for complete filesystem info
       ansible.builtin.command:

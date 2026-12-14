@@ -1,12 +1,4 @@
 ---
-- tags: [preinstall]
-  block:
-    - ansible.builtin.include_role:
-        name: repository
-      vars:
-        repos_enabled_defaults: [grafana, opennebula]
-      when: grafana_repo is undefined or opennebula_repo is undefined
-
 - ansible.builtin.include_role:
     name: opennebula/leader
   when: leader is undefined
@@ -16,52 +8,9 @@
     _component: >-
       {{ oneprometheus_components['grafana-server'] }}
   block:
-    # NOTE: The opennebula-prometheus package assumes oneadmin:oneadmin exists.
-    #       Since we want to be able to install Grafana on a dedicated machine,
-    #       we have to pre-create the user and the group.
-    - tags: [preinstall]
-      block:
-        - name: Look up the oneadmin group and user
-          ansible.builtin.getent:
-            database: "{{ item }}"
-            key: oneadmin
-            fail_key: false
-          loop: [group, passwd]
-
-        - name: Create the oneadmin group if missing
-          ansible.builtin.group:
-            name: oneadmin
-            gid: 9869
-            state: present
-          become: true
-          when: ansible_facts.getent_group.get('oneadmin') is none
-
-        - name: Create the oneadmin user if missing
-          ansible.builtin.user:
-            name: oneadmin
-            uid: 9869
-            group: oneadmin
-            home: /var/lib/one
-            create_home: true
-            shell: /bin/bash
-            state: present
-          become: true
-          when: ansible_facts.getent_passwd.get('oneadmin') is none
-
-    - name: Install Grafana with dependencies
-      ansible.builtin.package:
-        name: "{{ _common + _specific[ansible_os_family] }}"
-      vars:
-        _common: [bash, grafana, opennebula-prometheus]
-        _specific:
-          Debian: []
-          RedHat: []
-          Suse: []
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
-      tags: [preinstall]
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_prometheus_grafana is undefined
 
     - block:
         - name: Override systemd unit (file)

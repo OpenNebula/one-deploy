@@ -1,0 +1,43 @@
+---
+- vars:
+    _components: >-
+      {{ oneprometheus_components | dict2items
+                                  | selectattr('value.enabled', 'sameas', true)
+                                  | list }}
+
+    # NOTE: Grafana is handled in a dedicated sub-role and inventory group ('grafana').
+    _services: >-
+      {{ _components | rejectattr('key', 'search', '-exporter$')
+                     | rejectattr('key', 'in', ['grafana-server'])
+                     | list }}
+    _services_local: >-
+      {{ _services | selectattr('value.targets', 'contains', inventory_hostname)
+                   | list }}
+
+    _exporters: >-
+      {{ _components | selectattr('key', 'search', '-exporter$')
+                     | list }}
+    _exporters_local: >-
+      {{ _exporters | selectattr('value.targets', 'contains', inventory_hostname)
+                    | list }}
+  block:
+    - ansible.builtin.include_role:
+        name: repository
+      vars:
+        repos_enabled_defaults: [opennebula]
+      when: opennebula_repo is undefined
+
+    - name: Install Prometheus components
+      ansible.builtin.package:
+        name: "{{ (_common + _packages) | unique }}"
+      vars:
+        _common: [bash]
+        _packages: >-
+          {{ (_services_local + _exporters_local) | selectattr('value.package', 'defined')
+                                                  | rejectattr('value.package', 'none')
+                                                  | map(attribute='value.package')
+                                                  | list }}
+      register: package_prometheus_server
+      until: package_prometheus_server is success
+      retries: 12
+      delay: 5

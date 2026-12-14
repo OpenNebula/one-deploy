@@ -5,17 +5,13 @@
       RedHat: true
       Suse: true
       SLES: "{{ ansible_distribution_major_version != '15' }}"
+
     _has_selinux: >-
       {{ _selinux_os[ansible_distribution] | d(_selinux_os[ansible_os_family]) }}
   block:
-    - name: Install SELinux policy tools (checkmodule, semodule, semanage)
-      ansible.builtin.package:
-        name: "{{ ovs_packages_selinux[ansible_distribution] | d(ovs_packages_selinux[ansible_os_family]) }}"
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
-      when: _has_selinux
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install-selinux.yml"
+      when: package_openvswitch_selinux is undefined
 
     - name: Ensure /var/run/one/vhost-socks/ exists (copy)
       ansible.builtin.copy:

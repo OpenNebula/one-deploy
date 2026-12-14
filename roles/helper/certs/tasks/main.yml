@@ -18,15 +18,9 @@
       - "{{ ('DNS:' ~ one_fqdn) if (one_fqdn is defined) else '' }}"
       - "{{ ('IP:' ~ one_vip) if (one_vip is defined) else ('IP:' ~ hostvars[leader].ansible_host) }}"
 
-- name: Install required system packages
-  ansible.builtin.package:
-    name: "{{ _common }}"
-  vars:
-    _common: [python3-cryptography]
-  register: package
-  until: package is success
-  retries: 12
-  delay: 5
+- ansible.builtin.import_tasks:
+    file: "{{ role_path }}/tasks/install.yml"
+  when: package_helper_certs is undefined
 
 - name: Ensure certificate directories exist
   ansible.builtin.file:

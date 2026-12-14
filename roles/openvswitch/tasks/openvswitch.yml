@@ -296,15 +296,9 @@
           changed_when: true
           when: copy_udev_rules is changed
 
-    - name: Install OVS packages
-      ansible.builtin.package:
-        name: "{{ _specific[ansible_distribution] | d(_specific[ansible_os_family]) }}"
-      vars:
-        _specific: "{{ _dpdk_enabled | ternary(ovs_packages_dpdk, ovs_packages) }}"
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+    - ansible.builtin.import_tasks:
+        file: "{{ role_path }}/tasks/install.yml"
+      when: package_openvswitch is undefined
 
     - when:
         - ansible_os_family in ['Debian']

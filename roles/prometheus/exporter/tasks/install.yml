@@ -1,0 +1,33 @@
+---
+- vars:
+    _components: >-
+      {{ oneprometheus_components | dict2items
+                                  | selectattr('value.enabled', 'sameas', true)
+                                  | list }}
+    _exporters: >-
+      {{ _components | selectattr('key', 'search', '-exporter$')
+                     | list }}
+    _exporters_local: >-
+      {{ _exporters | selectattr('value.targets', 'contains', inventory_hostname)
+                    | list }}
+  block:
+    - ansible.builtin.include_role:
+        name: repository
+      vars:
+        repos_enabled_defaults: [opennebula]
+      when: opennebula_repo is undefined
+
+    - name: Install Prometheus exporters
+      ansible.builtin.package:
+        name: "{{ (_common + _packages) | unique }}"
+      vars:
+        _common: [bash]
+        _packages: >-
+          {{ _exporters_local | selectattr('value.package', 'defined')
+                              | rejectattr('value.package', 'none')
+                              | map(attribute='value.package')
+                              | list }}
+      register: package_prometheus_exporter
+      until: package_prometheus_exporter is success
+      retries: 12
+      delay: 5

@@ -16,9 +16,9 @@
     - "{{ frontend_group | d('frontend') }}"
     - "{{ node_group | d('node') }}"
     - "{{ grafana_group | d('grafana') }}"
-    - "{{ mon_group| d('mon') }}"
-    - "{{ mgr_group| d('mgr') }}"
-    - "{{ osd_group| d('osd') }}"
+    - "{{ mon_group | d('mon') }}"
+    - "{{ mgr_group | d('mgr') }}"
+    - "{{ osd_group | d('osd') }}"
   strategy: linear
   collections:
     - opennebula.deploy
@@ -28,33 +28,25 @@
     - role: helper/python3 # for python intepreter
 
     - role: helper/facts
+      tags: [always]
 
     - role: helper/cache
 
     - role: helper/python3 # for extra OS/PyPI packages
 
-- hosts:
-    - "{{ frontend_group | d('frontend') }}"
-    - "{{ node_group | d('node') }}"
-  collections:
-    - opennebula.deploy
-  roles:
     - role: helper/hosts
       tags: [hosts]
-
-- hosts:
-    - "{{ frontend_group | d('frontend') }}"
-    - "{{ node_group | d('node') }}"
-    - "{{ mon_group | d('mon') }}"
-    - "{{ mgr_group | d('mgr') }}"
-    - "{{ osd_group | d('osd') }}"
-  collections:
-    - opennebula.deploy
-  roles:
-    - role: helper/facts
-      tags: [always]
+      when: inventory_hostname in [ groups.get(frontend_group | d('frontend'), [])
+                                  , groups.get(node_group | d('node'), []) ] | flatten
 
     - role: precheck/pre_reboot
+
+    # NOTE: This is required here since OVS/DPDK may require custom package sources.
+    - role: repository
+      tags: [preinstall, openvswitch]
+
+    - role: helper/install
+      tags: [preinstall]
 
 - hosts:
     - "{{ frontend_group | d('frontend') }}"
@@ -102,10 +94,6 @@
   collections:
     - opennebula.deploy
   roles:
-    # NOTE: This is required here since OVS/DPDK may require custom package sources.
-    - role: repository
-      tags: [openvswitch]
-
     - role: openvswitch
       tags: [openvswitch]
 

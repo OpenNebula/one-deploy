@@ -1,0 +1,24 @@
+---
+- when: _ovs_enabled and leader is undefined
+  vars:
+    _ovs: >-
+      {{ ovs_defaults | combine(ovs | d({}), recursive=true) }}
+
+    _ovs_enabled: >-
+      {{ ((_ovs.iface | count) + (_ovs.bond | count) + (_ovs.br | count)) > 0 }}
+
+    _dpdk_enabled: >-
+      {{ ovs.set | d([])
+                 | selectattr('other_config:dpdk-init', 'defined')
+                 | selectattr('other_config:dpdk-init', 'in', ['true'])
+                 | count > 0 }}
+  block:
+    - name: Install OVS packages
+      ansible.builtin.package:
+        name: "{{ _specific[ansible_distribution] | d(_specific[ansible_os_family]) }}"
+      vars:
+        _specific: "{{ _dpdk_enabled | ternary(ovs_packages_dpdk, ovs_packages) }}"
+      register: package_openvswitch
+      until: package_openvswitch is success
+      retries: 12
+      delay: 5

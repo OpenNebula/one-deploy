@@ -3,26 +3,9 @@
   ansible.builtin.assert:
     that: db_backend in db_supported_backends
 
-- name: Install DB packages
-  ansible.builtin.package:
-    name: "{{ _specific[ansible_os_family][db_backend] }}"
-  vars:
-    _specific:
-      Debian:
-        MariaDB: [mariadb-server]
-        SQLite: [sqlite3]
-      RedHat:
-        MariaDB: [mariadb-server]
-        SQLite: [sqlite]
-      Suse:
-        MariaDB: [mariadb]
-        SQLite: [sqlite3]
-
-  register: package
-  until: package is success
-  retries: 12
-  delay: 5
-  tags: [preinstall]
+- ansible.builtin.import_tasks:
+    file: "{{ role_path }}/tasks/install.yml"
+  when: package_database is undefined
 
 - when: db_backend != 'SQLite'
   block:

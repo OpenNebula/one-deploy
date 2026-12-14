@@ -1,25 +1,7 @@
 ---
-- tags: [preinstall]
-  block:
-    - ansible.builtin.include_role:
-        name: repository
-      vars:
-        repos_enabled: [opennebula]
-      when: opennebula_repo is undefined
-
-    - name: Install OneKS Server and dependencies
-      ansible.builtin.package:
-        name: "{{ _common + _specific[ansible_os_family] }}"
-      vars:
-        _common: [opennebula-ks]
-        _specific:
-          Debian: []
-          RedHat: []
-          Suse: []
-      register: package
-      until: package is success
-      retries: 12
-      delay: 5
+- ansible.builtin.import_tasks:
+    file: "{{ role_path }}/tasks/install.yml"
+  when: package_ks is undefined
 
 - ansible.builtin.import_tasks:
     file: "{{ role_path }}/tasks/config.yml"

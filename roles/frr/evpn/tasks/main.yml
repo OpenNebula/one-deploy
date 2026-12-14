@@ -7,9 +7,8 @@
   ansible.builtin.template:
     dest: /etc/frr/bgpd.conf
     src: >-
-      {{ 'bgpd_rr.conf.j2'
-         if (vars['ansible_' ~ evpn_if].ipv4.address in evpn_rr_servers) else
-         'bgpd_vtep.conf.j2' }}
+      {{ (vars['ansible_' ~ evpn_if].ipv4.address in evpn_rr_servers) | ternary('bgpd_rr.conf.jinja',
+                                                                                'bgpd_vtep.conf.jinja') }}
     owner: frr
     group: frr
     mode: u=rw,g=r,o=
@@ -27,9 +26,7 @@
   ansible.builtin.service:
     name: frr
     enabled: true
-    state: >-
-      {{ 'restarted'
-          if ((template_bgpd_conf is defined and template_bgpd_conf is changed)
-              or
-              (replace_daemons is changed)) else
-         'started' }}
+    state: "{{ _changed | ternary('restarted', 'started') }}"
+  vars:
+    _changed: >-
+      {{ template_bgpd_conf is changed or replace_daemons is changed }}

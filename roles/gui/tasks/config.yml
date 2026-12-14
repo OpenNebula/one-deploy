@@ -24,9 +24,7 @@
       BEFORE="$(getsebool httpd_can_network_connect)"
       setsebool -P httpd_can_network_connect on
       AFTER="$(getsebool httpd_can_network_connect)"
-      if [[ "$AFTER" == "$BEFORE" ]]; then
-        exit 0
-      else
+      if [[ "$AFTER" != "$BEFORE" ]]; then
         exit 78 # EREMCHG
       fi
     executable: /bin/bash

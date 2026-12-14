@@ -24,3 +24,8 @@
       ansible.builtin.include_role:
         name: opennebula.deploy.helper.facts
       vars: { _force: true }
+
+    # Allow to chain infra and pre playbooks without unnecessary reboot.
+    - name: Reset kernel_need_to_reboot fact
+      ansible.builtin.set_fact:
+        kernel_need_to_reboot: false

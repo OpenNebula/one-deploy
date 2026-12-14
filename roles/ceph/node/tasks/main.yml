@@ -1,23 +1,7 @@
 ---
-- ansible.builtin.include_role:
-    name: ceph/repository
-
-- name: Install extra Ceph dependencies
-  ansible.builtin.package:
-    name: "{{ (_common + _specific[ansible_os_family]) | select }}"
-  vars:
-    _common:
-      - ceph-common
-      - "{{ 'rbd-nbd' if node_hv in ['lxc'] else none }}"
-    _specific:
-      Debian: [qemu-utils]
-      RedHat: [qemu-img]
-      Suse: [qemu-img]
-  register: package
-  until: package is success
-  retries: 12
-  delay: 5
-  tags: [preinstall]
+- ansible.builtin.import_tasks:
+    file: "{{ role_path }}/tasks/install.yml"
+  when: package_ceph_node is undefined
 
 - name: Create /var/run/ceph/ with correct permissions
   ansible.builtin.file:
@@ -237,7 +221,7 @@
       {%- endfor -%}
       {{- output | join(',') -}}
 
-- when: node_hv in ['kvm', 'qemu']
+- when: node_hv | d('kvm') in ['kvm', 'qemu']
   block:
     - name: Create Libvirt secret XML
       ansible.builtin.copy:

@@ -1,0 +1,19 @@
+---
+- when:
+    - iscsi is defined
+    - iscsi is sequence
+    - iscsi | count > 0
+  block:
+    - name: Install required OS packages
+      ansible.builtin.package:
+        name: "{{ _common + _specific[ansible_os_family] }}"
+      vars:
+        _common: []
+        _specific:
+          Debian: [open-iscsi, multipath-tools]
+          RedHat: [iscsi-initiator-utils, device-mapper-multipath]
+          Suse: [open-iscsi, multipath-tools]
+      register: package_helper_iscsi
+      until: package_helper_iscsi is success
+      retries: 12
+      delay: 5
