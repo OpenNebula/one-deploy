@@ -16,7 +16,12 @@
   vars:
     _subject_alt_name:
       - "{{ ('DNS:' ~ one_fqdn) if (one_fqdn is defined) else '' }}"
-      - "{{ ('IP:' ~ one_vip) if (one_vip is defined) else ('IP:' ~ hostvars[leader].ansible_host) }}"
+      - >-
+        {%- set address = one_vip | d(hostvars[leader].ansible_host) -%}
+        {%- set is_ip = (address | string | regex_search('^([0-9]{1,3}\.){3}[0-9]{1,3}$'))
+                         or
+                         (address | string | regex_search(':')) -%}
+        {{- (is_ip | ternary('IP:', 'DNS:')) ~ address -}}
 
 - name: Install required system packages
   ansible.builtin.package:
