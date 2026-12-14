@@ -11,12 +11,13 @@ N/A
 Role Variables
 --------------
 
-| Name               | Type   | Default   | Example       | Description                                            |
-|--------------------|--------|-----------|---------------|--------------------------------------------------------|
-| `leader`           | `str`  | undefined | `10.11.12.13` | When OpenNebula is in HA mode it points to the Leader. |
-| `node_hv`          | `str`  | undefined | `lxc`         | Select `lxc` hypervisor.                               |
-| `onehost.template` | `dict` | `{}`      |               | Host template attributes to add or update.             |
-| `lxc_ok_to_reboot` | `bool` | `true`    |               | Give consent to reboot the HV node if necessary.       |
+| Name               | Type   | Default        | Example       | Description                                            |
+|--------------------|--------|----------------|---------------|--------------------------------------------------------|
+| `leader`           | `str`  | undefined      | `10.11.12.13` | When OpenNebula is in HA mode it points to the Leader. |
+| `node_hv`          | `str`  | undefined      | `lxc`         | Select `lxc` hypervisor.                               |
+| `one_hostname`     | `str`  | `ansible_host` | `lxc01`       | (host var) Name the Node is registered under.          |
+| `onehost.template` | `dict` | `{}`           |               | Host template attributes to add or update.             |
+| `lxc_ok_to_reboot` | `bool` | `true`         |               | Give consent to reboot the HV node if necessary.       |
 
 Dependencies
 ------------

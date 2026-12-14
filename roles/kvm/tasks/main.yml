@@ -59,7 +59,7 @@
               {{ (hostvars[_kvm_nodes.0].command_onehost_list.stdout | from_json).HOST_POOL }}
 
             _this: >-
-              {{ ansible_host | d(inventory_hostname) }}
+              {{ one_hostname | d(ansible_host) | d(inventory_hostname) }}
 
             # NOTE: The `[] | flatten` operation is not necessary here really,
             #       but we stay paranoid..

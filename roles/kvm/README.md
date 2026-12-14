@@ -11,14 +11,15 @@ N/A
 Role Variables
 --------------
 
-| Name                  | Type   | Default   | Example       | Description                                            |
-|-----------------------|--------|-----------|---------------|--------------------------------------------------------|
-| `disable_default_net` | `bool` | `true`    |               | Disable default Libvirt's network.                     |
-| `libvirtd_args`       | `str`  | `''`      |               | Overwrite arguments in the `libvirtd` systemd service. |
-| `leader`              | `str`  | undefined | `10.11.12.13` | When OpenNebula is in HA mode it points to the Leader. |
-| `node_hv`             | `str`  | `kvm`     | `qemu`        | Select `kvm` or `qemu` (software-mode) hypervisor.     |
-| `onehost.template`    | `dict` | `{}`      | (check below) | Host template attributes to add or update.             |
-| `kvm_ok_to_reboot`    | `bool` | `true`    |               | Give consent to reboot the HV node if necessary.       |
+| Name                  | Type   | Default        | Example       | Description                                            |
+|-----------------------|--------|----------------|---------------|--------------------------------------------------------|
+| `disable_default_net` | `bool` | `true`         |               | Disable default Libvirt's network.                     |
+| `libvirtd_args`       | `str`  | `''`           |               | Overwrite arguments in the `libvirtd` systemd service. |
+| `leader`              | `str`  | undefined      | `10.11.12.13` | When OpenNebula is in HA mode it points to the Leader. |
+| `node_hv`             | `str`  | `kvm`          | `qemu`        | Select `kvm` or `qemu` (software-mode) hypervisor.     |
+| `one_hostname`        | `str`  | `ansible_host` | `kvm01`       | (host var) Name the Node is registered under.          |
+| `onehost.template`    | `dict` | `{}`           | (check below) | Host template attributes to add or update.             |
+| `kvm_ok_to_reboot`    | `bool` | `true`         |               | Give consent to reboot the HV node if necessary.       |
 
 Dependencies
 ------------
@@ -54,6 +55,25 @@ node:
 The attributes are appended to the host template after the host is registered.
 Existing attributes outside `onehost.template` are preserved. Use uppercase
 attribute names, as OpenNebula returns them in uppercase.
+
+Set `one_hostname` to register a Node under a name instead of its `ansible_host`,
+for example in a cluster without DNS where `ansible_host` is an IP address.
+The name must resolve on the Front-ends and Nodes. `ensure_hosts` adds the
+inventory names to `/etc/hosts`:
+
+```yaml
+all:
+  vars:
+    ensure_hosts: true
+    one_hostname: "{{ inventory_hostname }}"
+node:
+  hosts:
+    kvm01:
+      ansible_host: 10.11.12.20
+```
+
+Setting `one_hostname` on an existing cluster registers its Nodes again under the
+new name. It does not rename the Nodes already registered.
 
 License
 -------
