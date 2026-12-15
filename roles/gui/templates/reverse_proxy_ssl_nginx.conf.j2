@@ -26,7 +26,7 @@ server {
         proxy_send_timeout    600s;
         client_body_timeout   600s;
         send_timeout          600s;
-        client_max_body_size  0;
+        client_max_body_size  {{ ssl.client_max_body_size }};
 
         # Redirect root to /fireedge
         location = / {
