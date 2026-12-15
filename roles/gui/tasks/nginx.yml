@@ -4,6 +4,8 @@
   when: package_gui_nginx is undefined
 
 - vars:
+    _listen_interface: "{{ ansible_facts[ssl.listen_interface | replace('-', '_')] }}"
+    _listen_prefix: "{{ _listen_interface.ipv4.address ~ ':' if ssl.listen_interface is defined else '' }}"
     _destdir:
       Debian: /etc/nginx/sites-available
       RedHat: /etc/nginx/conf.d
@@ -20,6 +22,15 @@
              and
              (ssl.certchain is defined and ssl.certchain is truthy) }}
   block:
+    - name: Check the nginx listen interface has an IPv4 address
+      ansible.builtin.assert:
+        that:
+          - ssl.listen_interface is string
+          - _listen_interface.device | d('') == ssl.listen_interface
+          - _listen_interface.ipv4.address | d('') | length > 0
+        fail_msg: "No primary IPv4 address found for interface {{ ssl.listen_interface }} on {{ inventory_hostname }}."
+      when: ssl.listen_interface is defined
+
     - name: Remove default configuation file
       ansible.builtin.file:
         path: "{{ _default_conf_file[ansible_os_family] }}"

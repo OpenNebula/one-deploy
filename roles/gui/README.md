@@ -18,6 +18,7 @@ Role Variables
 | `one_fqdn`                     | `str`  | undefined                                              | `nebula.example.io` | Fully qualified domain name of the OpenNebula instance.                          |
 | `one_vip`                      | `str`  | undefined                                              | `10.11.12.13`       | When OpenNebula is in HA mode it points to the Leader.                           |
 | `ssl.web_server`               | `enum` | `apache`                                               | (check below)       | Enable reverse proxy with SSL termination with Apache2 or nginx over HTTPS/443.  |
+| `ssl.listen_interface`         | `str`  | undefined | `eth1` | Bind the nginx virtual host on ports 80 and 443 to the interface's primary IPv4 address. Omit for all IPv4 addresses. |
 | `ssl.key`                      | `str`  | `/etc/ssl/private/opennebula-key.pem`                  |                     | Private key path on the target Front-end (the file must be readable).            |
 | `ssl.certchain`                | `str`  | `/etc/ssl/certs/opennebula-certchain.pem`              |                     | Certificate chain path on the target Front-end (the file must be readable).      |
 | `ssl.generate_cert`            | `bool` | `false`                                                | `true`              | Generate a CA and a certificate signed by that CA for the reverse proxy.         |
@@ -45,6 +46,7 @@ Example Playbook
     ssl:
       generate_cert: true
       web_server: nginx
+      # listen_interface: eth1  # Use the primary IPv4 address, excluding secondary HA VIPs.
       key: /etc/ssl/private/ssl-cert-snakeoil.key
       certchain: /etc/ssl/certs/ssl-cert-snakeoil.pem
     sunstone_views:
