@@ -46,13 +46,15 @@
                                                   | count > 0 }}
 
     _infra_cpu_pinned: >-
-      {{ _infra_enabled and infra_xml_variant in ['pinned',
-                                                  'openvswitch_dpdk_pinned'] }}
+      {{ _infra_enabled and infra_xml_variant in [ 'pinned'
+                                                 , 'openvswitch_pinned'
+                                                 , 'openvswitch_dpdk_pinned' ] }}
 
     _infra_mem_pinned: >-
-      {{ _infra_enabled and infra_xml_variant in ['pinned',
-                                                  'openvswitch_dpdk',
-                                                  'openvswitch_dpdk_pinned'] }}
+      {{ _infra_enabled and infra_xml_variant in [ 'pinned'
+                                                 , 'openvswitch_pinned'
+                                                 , 'openvswitch_dpdk'
+                                                 , 'openvswitch_dpdk_pinned' ] }}
 
     _dpdk_enabled: >-
       {{ ovs.set | d([])

@@ -43,6 +43,13 @@ infra_xml:
     - "{{ infra_xml_memoryBacking.default }}"
     - "{{ infra_xml_interfaces.openvswitch }}"
     - "{{ infra_xml_filesystems.default }}"
+  openvswitch_pinned: # CPU pinning + hugepages
+    - "{{ infra_xml_base.default }}"
+    - "{{ infra_xml_cputune.pinned }}"
+    - "{{ infra_xml_numatune.pinned }}"
+    - "{{ infra_xml_memoryBacking.hugepages }}"
+    - "{{ infra_xml_interfaces.openvswitch }}"
+    - "{{ infra_xml_filesystems.default }}"
   openvswitch_dpdk: # no CPU pinning + hugepages
     - "{{ infra_xml_base.default }}"
     - "{{ infra_xml_cputune.default }}"
