@@ -9,11 +9,14 @@
              | map(attribute='timezone')
              | last
              | d('') }}
+
     _timezone_defined: >-
       {{ _timezone is string and _timezone | length > 0 }}
+
     _locale: >-
       {{ ntp | selectattr('locale', 'defined')
              | map(attribute='locale') }}
+
     _locale_defined: >-
       {{ _locale is sequence and _locale | count > 0 }}
   block:
@@ -21,17 +24,20 @@
       ansible.builtin.shell:
         cmd: |
           set -o errexit
+
           BEFORE="$(timedatectl show -p Timezone; localectl)"
+
           {% if _timezone_defined %}
           timedatectl set-timezone '{{ _timezone }}'
           {% endif %}
+
           {% if _locale_defined %}
           localectl set-locale {{ ' '.join(_locale | map('regex_replace', '^(.*)$', "'\g<1>'")) }}
           {% endif %}
+
           AFTER="$(timedatectl show -p Timezone; localectl)"
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
@@ -46,11 +52,15 @@
     - ((_pools | count) + (_servers | count)) > 0
   vars:
     # Process user input.
+
     _pools: >-
       {{ ntp | selectattr('pool', 'defined') }}
+
     _servers: >-
       {{ ntp | selectattr('server', 'defined') }}
+
     # Process service detection data.
+
     _supported:
       chronyd:
         Debian: chrony.service
@@ -60,12 +70,14 @@
         Debian: systemd-timesyncd.service
         RedHat: systemd-timesyncd.service
         Suse: systemd-timesyncd.service
+
     _enabled: >-
       {{ systemd_ntp_services.results | selectattr('status.LoadState', 'defined')
                                       | rejectattr('status.LoadState', 'in', ['masked', 'not-found'])
                                       | selectattr('status.UnitFileState', 'defined')
                                       | selectattr('status.UnitFileState', 'in', ['enabled'])
                                       | map(attribute='item') }}
+
     _detected: >-
       {{ _enabled | first | d('') }}
   block:
@@ -87,6 +99,7 @@
           Debian: /etc/chrony
           RedHat: /etc
           Suse: /etc
+
         _cfg_path: "{{ _cfg_dirs[ansible_os_family] }}/chrony.conf"
       block:
         - name: Ensure /etc/chrony/sources.d
@@ -97,6 +110,13 @@
             mode: u=rwx,go=rx
             state: directory
 
+        - name: Copy default Chrony configuration if missing (fix)
+          ansible.builtin.command:
+            cmd: cp /usr/etc/chrony.conf {{ _cfg_path }}
+            creates: "{{ _cfg_path }}"
+          register: copy_chrony_conf
+          when: ansible_os_family in ['Suse']
+
         - name: Extend chrony.conf (fix)
           ansible.builtin.blockinfile:
             path: "{{ _cfg_path }}"
@@ -104,6 +124,7 @@
               # {mark} managed by one-deploy
             block: |
               sourcedir /etc/chrony/sources.d
+          register: blockinfile_chrony_conf
           when: ansible_os_family in ['RedHat', 'Suse']
 
         - name: Update NTP sources
@@ -140,9 +161,7 @@
               done < <(printf '%s\0' [!0-9]*.sources | grep -z . ||:;
                        printf '%s\0'  [0-9]*.sources | grep -z . | sort -z -V ||:)
 
-              if [[ "$CHANGED" == false ]]; then
-                exit 0
-              else
+              if [[ "$CHANGED" != false ]]; then
                 exit 78 # EREMCHG
               fi
             executable: /bin/bash
@@ -155,7 +174,7 @@
         - name: Cleanup chrony.conf
           ansible.builtin.replace:
             path: "{{ _cfg_path }}"
-            regexp: '^((pool|server|peer|include)\s.*)$'
+            regexp: '(?i)^([ \t]*(pool|server|peer|include|confdir)[ \t]+.*)$'
             replace: '# \g<1>'
           register: replace_chrony_conf
 
@@ -163,7 +182,11 @@
           ansible.builtin.systemd_service:
             name: "{{ _supported[_detected][ansible_os_family] }}"
             state: restarted
-          when: (copy_sources is changed)
+          when: (copy_chrony_conf is changed)
+                or
+                (blockinfile_chrony_conf is changed)
+                or
+                (copy_sources is changed)
                 or
                 (shell_disable_sources is changed)
                 or
