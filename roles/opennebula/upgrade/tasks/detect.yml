@@ -1,0 +1,54 @@
+---
+- name: Check for the current hypervisor VERSION path
+  ansible.builtin.stat:
+    path: /var/lib/one-remotes/VERSION
+    follow: true
+    get_checksum: false
+    get_attributes: false
+    get_mime: false
+  register: stat_hv_version
+  when: inventory_hostname not in federation.groups.frontend
+
+- name: Slurp OpenNebula version
+  ansible.builtin.slurp:
+    path: >-
+      {{ '/var/lib/one/remotes/VERSION' if inventory_hostname in federation.groups.frontend else
+         '/var/lib/one-remotes/VERSION' if stat_hv_version.stat.exists else
+         '/var/tmp/one/VERSION' }}
+  register: slurp_one_version
+
+- block:
+    - name: Populate package facts
+      ansible.builtin.package_facts: {}
+
+    - name: Populate service facts
+      ansible.builtin.service_facts: {}
+
+- name: Detect upgradables
+  ansible.builtin.set_fact:
+    opennebula_upgrade_state:
+      current: "{{ slurp_one_version.content | b64decode | trim }}"
+      target: "{{ one_version }}"
+      packages:
+        frontend: >-
+          {{ opennebula_upgrade_os_packages.frontend | select
+                                                     | unique
+                                                     | select('in', ansible_facts.packages)
+                                                     | list }}
+        node: >-
+          {{ opennebula_upgrade_os_packages.node | select
+                                                 | unique
+                                                 | select('in', ansible_facts.packages)
+                                                 | list }}
+      units:
+        frontend: >-
+          {{ opennebula_upgrade_systemd_units.frontend | select
+                                                       | unique
+                                                       | select('in', _running)
+                                                       | list }}
+  vars:
+    _running: >-
+      {{ ansible_facts.services | dict2items
+                                | selectattr('value.state', 'in', ['running'])
+                                | map(attribute='key')
+                                | list }}

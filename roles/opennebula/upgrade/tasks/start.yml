@@ -1,5 +1,5 @@
 ---
-- when: inventory_hostname == leader
+- when: inventory_hostname == opennebula_upgrade_state.leader
   block: &Enable_FEs
     - name: Enable FEs
       ansible.builtin.shell:
@@ -13,17 +13,13 @@
 
           AFTER="$(systemctl list-units {{ _units }} --state=active --no-legend --no-pager | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
       vars:
         _units: >-
-          {{ opennebula_upgrade_systemd_units.frontend | select
-                                                       | unique
-                                                       | join(' ') }}
+          {{ opennebula_upgrade_state.units.frontend | join(' ') }}
       register: shell_enable_fe_services
       changed_when:
         - shell_enable_fe_services.rc in [78]
@@ -32,8 +28,34 @@
 
 - when:
     - inventory_hostname in federation.groups.frontend
-    - inventory_hostname != leader
+    - inventory_hostname != opennebula_upgrade_state.leader
   block: *Enable_FEs
+
+- ansible.builtin.include_role:
+    name: opennebula/leader
+
+- when: inventory_hostname in federation.groups.frontend
+  vars:
+    _running: >-
+      {{ service_facts_check.ansible_facts.services | dict2items
+                                                    | selectattr('value.state', 'in', ['running'])
+                                                    | map(attribute='key')
+                                                    | list }}
+    _missing: >-
+      {{ opennebula_upgrade_state.units.frontend | difference(_running) }}
+  block:
+    - name: Wait for all expected frontend services
+      ansible.builtin.service_facts: {}
+      register: service_facts_check
+      until: _missing | count == 0
+      retries: 5
+      delay: 2
+  rescue:
+    - ansible.builtin.fail:
+        msg: >-
+          {{ ('Frontend services not running: ' ~ _missing | join(', '))
+             if service_facts_check.ansible_facts.services is defined else
+             (service_facts_check.msg | d('Failed to collect service facts')) }}.
 
 - when: inventory_hostname == leader
   become: true
@@ -48,7 +70,10 @@
       delay: 5
       changed_when: true
 
-- when: inventory_hostname in federation.groups.node
+- when:
+    - inventory_hostname in federation.groups.node
+    # Leave disabled, monitoring-disabled and offline hosts untouched.
+    - opennebula_upgrade_state.hv.state | int not in [4, 7, 8]
   delegate_to: "{{ leader }}"
   block:
     - name: Enable HVs
@@ -62,15 +87,13 @@
 
           AFTER="$(onehost list --list ID,NAME,STAT --csv --no-header | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
       vars:
         _this: >-
-          {{ ansible_host | d(inventory_hostname) }}
+          {{ hostvars[inventory_hostname].opennebula_upgrade_state.hv.id | int }}
       register: shell_enable_hv
       changed_when:
         - shell_enable_hv.rc in [78]
