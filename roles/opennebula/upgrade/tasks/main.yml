@@ -97,7 +97,7 @@
             or
             (opennebula_upgrade_state.needed is sameas(true))
 
-    - name: Validate saved frontend services before restart
+    - name: Validate saved FE services before restart
       ansible.builtin.assert:
         that:
           - _units is sequence
@@ -110,7 +110,7 @@
           - _units | difference(opennebula_upgrade_systemd_units.frontend)
                    | count == 0
         fail_msg: >-
-          Invalid saved frontend services on {{ inventory_hostname }}. Verify {{ _upgrade_marker }}.
+          Invalid saved FE services on {{ inventory_hostname }}. Verify {{ _upgrade_marker }}.
       vars:
         _units: "{{ opennebula_upgrade_state.units.frontend | d([]) }}"
       when:
@@ -141,7 +141,7 @@
             fail_msg: >-
               No upgrade packages detected for a required role on {{ inventory_hostname }}.
 
-        - name: Validate frontend services
+        - name: Validate FE services
           ansible.builtin.assert:
             that: ('opennebula.service' in opennebula_upgrade_state.units.frontend)
             fail_msg: >-
@@ -151,14 +151,14 @@
         - ansible.builtin.include_role:
             name: opennebula/leader
 
-        - name: Preserve the original leader across re-election
+        - name: Preserve the original Leader across re-election
           ansible.builtin.set_fact:
             opennebula_upgrade_state: >-
               {{ opennebula_upgrade_state | combine({"leader": leader}) }}
 
         - when: inventory_hostname in federation.groups.node
           block:
-            - name: Read hypervisor state before shutdown
+            - name: Read HV state before shutdown
               ansible.builtin.command:
                 argv:
                   - onehost
@@ -169,14 +169,14 @@
               changed_when: false
               register: command_upgrade_onehost
 
-            - name: Remember the original hypervisor ID and state
+            - name: Remember the original HV ID and state
               ansible.builtin.set_fact:
                 opennebula_upgrade_state: >-
                   {{ opennebula_upgrade_state | combine({"hv": {"id": _hv.ID, "state": _hv.STATE}}) }}
               vars:
                 _hv: "{{ (command_upgrade_onehost.stdout | from_json).HOST }}"
 
-    - name: Require a valid hypervisor snapshot before shutdown or restart
+    - name: Require a valid HV snapshot before shutdown or restart
       ansible.builtin.assert:
         that:
           - opennebula_upgrade_state.hv.id | d('')
@@ -186,7 +186,7 @@
                                               | string
                                               is match('^[0-8]$')
         fail_msg: >-
-          Missing or invalid original hypervisor state for {{ inventory_hostname }}. Verify manually.
+          Missing or invalid original HV state for {{ inventory_hostname }}. Verify manually.
       when:
         - inventory_hostname in federation.groups.node
         - (opennebula_upgrade_state.needed is sameas(true))

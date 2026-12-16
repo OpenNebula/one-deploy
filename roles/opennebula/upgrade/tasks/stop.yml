@@ -24,10 +24,25 @@
         _this: >-
           {{ hostvars[inventory_hostname].opennebula_upgrade_state.hv.id | int }}
       register: shell_disable_hv
+      until: (shell_disable_hv.rc in [0, 78])
+             or
+             ('no leader found' not in shell_disable_hv.stderr | d(''))
+      retries: 12
+      delay: 5
       changed_when:
         - shell_disable_hv.rc in [78]
       failed_when:
         - shell_disable_hv.rc not in [0, 78]
+
+- ansible.builtin.include_role:
+    name: opennebula/leader
+
+- name: Verify leadership before stopping FEs
+  ansible.builtin.assert:
+    that: leader == opennebula_upgrade_state.leader
+    fail_msg: >-
+      Leadership changed from {{ opennebula_upgrade_state.leader }} to {{ leader }}.
+      Verify cluster health and HV states before proceeding.
 
 - when:
     - inventory_hostname in federation.groups.frontend

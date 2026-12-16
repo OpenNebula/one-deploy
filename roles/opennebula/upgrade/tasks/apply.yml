@@ -25,7 +25,7 @@
         - { src: /var/lib/one/remotes/etc, dest: remotes-etc }
       changed_when: true
 
-    - name: Upgrade OpenNebula OS packages (fe)
+    - name: Upgrade FE OpenNebula OS packages
       ansible.builtin.package:
         name: "{{ opennebula_upgrade_state.packages.frontend }}"
         state: latest # noqa package-latest
@@ -94,7 +94,7 @@
     - inventory_hostname in federation.groups.node
     - opennebula_upgrade_state.packages.node | count > 0
   block:
-    - name: Upgrade OpenNebula OS packages (hv)
+    - name: Upgrade HV OpenNebula OS packages
       ansible.builtin.package:
         name: "{{ opennebula_upgrade_state.packages.node }}"
         state: latest # noqa package-latest

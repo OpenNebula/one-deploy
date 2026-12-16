@@ -44,7 +44,7 @@
     _missing: >-
       {{ opennebula_upgrade_state.units.frontend | difference(_running) }}
   block:
-    - name: Wait for all expected frontend services
+    - name: Wait for all expected FE services
       ansible.builtin.service_facts: {}
       register: service_facts_check
       until: _missing | count == 0
@@ -53,7 +53,7 @@
   rescue:
     - ansible.builtin.fail:
         msg: >-
-          {{ ('Frontend services not running: ' ~ _missing | join(', '))
+          {{ ('FE services not running: ' ~ _missing | join(', '))
              if service_facts_check.ansible_facts.services is defined else
              (service_facts_check.msg | d('Failed to collect service facts')) }}.
 
@@ -95,6 +95,11 @@
         _this: >-
           {{ hostvars[inventory_hostname].opennebula_upgrade_state.hv.id | int }}
       register: shell_enable_hv
+      until: (shell_enable_hv.rc in [0, 78])
+             or
+             ('no leader found' not in shell_enable_hv.stderr | d(''))
+      retries: 12
+      delay: 5
       changed_when:
         - shell_enable_hv.rc in [78]
       failed_when:

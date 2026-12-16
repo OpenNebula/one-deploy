@@ -1,5 +1,5 @@
 ---
-- name: Check for the current hypervisor VERSION path
+- name: Check for the current HV VERSION path
   ansible.builtin.stat:
     path: /var/lib/one-remotes/VERSION
     follow: true
