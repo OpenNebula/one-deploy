@@ -3,6 +3,7 @@ private_fireedge_endpoint: http://localhost:2616
 
 ssl_defaults:
   web_server: apache # could be nginx
+  client_max_body_size: 0
   key: /etc/ssl/private/opennebula-key.pem
   certchain: /etc/ssl/certs/opennebula-certchain.pem
 
