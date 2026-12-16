@@ -1,0 +1,70 @@
+---
+- become: true
+  become_user: root
+  block:
+    - name: Check for the legacy wildcard DB account
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - --protocol=socket
+          - --batch
+          - --skip-column-names
+          - --execute
+          - SELECT COUNT(*) FROM mysql.user WHERE User = 'oneadmin' AND Host = '%'
+      register: _db_wildcard
+      changed_when: false
+
+    - name: Check for legacy global DB grants
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - --protocol=socket
+          - --batch
+          - --skip-column-names
+          - --execute
+          - >-
+            SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES
+            WHERE GRANTEE = CONCAT(QUOTE('oneadmin'), '@', QUOTE('localhost'))
+            AND (PRIVILEGE_TYPE <> 'USAGE' OR IS_GRANTABLE = 'YES')
+      register: _db_global_grants
+      changed_when: false
+
+    - name: Create the local OpenNebula account and grant schema access
+      ansible.builtin.command:
+        argv: [mysql, --protocol=socket]
+        stdin: |
+          CREATE DATABASE IF NOT EXISTS `{{ db_name }}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+          CREATE USER IF NOT EXISTS 'oneadmin'@'localhost' IDENTIFIED VIA unix_socket;
+          ALTER USER 'oneadmin'@'localhost' IDENTIFIED VIA unix_socket;
+          {% if _db_global_grants.stdout | int > 0 %}
+          REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'oneadmin'@'localhost';
+          {% endif %}
+          GRANT ALL PRIVILEGES ON `{{ db_name | replace('_', _db_grant_escape ~ '_') }}`.* TO 'oneadmin'@'localhost';
+          SET GLOBAL TRANSACTION ISOLATION LEVEL READ COMMITTED;
+      vars:
+        # Underscores in database-level grants are wildcards unless escaped.
+        _db_grant_escape: '\'
+      changed_when: false
+
+    - name: Verify the local OpenNebula socket login
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - oneadmin
+          - --
+          - mysql
+          - --protocol=socket
+          - --user=oneadmin
+          - --skip-password
+          - "--database={{ db_name }}"
+          - --execute
+          - SELECT CURRENT_USER()
+      changed_when: false
+
+    - name: Remove the legacy wildcard DB account
+      ansible.builtin.command:
+        argv: [mysql, --protocol=socket, --execute, "DROP USER IF EXISTS 'oneadmin'@'%'"]
+      when:
+        - _db_wildcard.stdout | int > 0
+        - db_socket_remove_wildcard | bool

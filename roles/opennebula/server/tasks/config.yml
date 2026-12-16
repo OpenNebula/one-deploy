@@ -91,7 +91,7 @@
       - actions:
           - put:
               path: [DB, PASSWD]
-              value: '"{{ db_password }}"'
+              value: '"{{ "" if db_auth | d("password") == "unix_socket" else db_password }}"'
         no_log: true
     _gate_endpoint: >-
       {{ gate_endpoint | d(_default) }}
