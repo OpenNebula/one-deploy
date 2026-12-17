@@ -42,7 +42,8 @@
     that: leader == opennebula_upgrade_state.leader
     fail_msg: >-
       Leadership changed from {{ opennebula_upgrade_state.leader }} to {{ leader }}.
-      Verify cluster health and HV states before proceeding.
+      HVs may already be disabled. Verify the new Leader and compare each HV with its
+      saved state in {{ _upgrade_marker }} before restoring scheduling.
 
 - when:
     - inventory_hostname in federation.groups.frontend

@@ -1,25 +1,11 @@
 ---
-- when: inventory_hostname in federation.groups.all
-  block:
-    - ansible.builtin.include_role:
-        name: repository
-      vars:
-        repos_enabled_defaults: [opennebula]
-
 - when:
     - inventory_hostname in federation.groups.frontend
     - opennebula_upgrade_state.packages.frontend | count > 0
   block:
-    - name: Allocate a private backup directory for this upgrade
-      ansible.builtin.tempfile:
-        state: directory
-        path: /var/lib
-        prefix: one-deploy-backup.
-      register: tempfile_upgrade_backup
-
     - name: Back up OpenNebula configuration before replacing packages
       ansible.builtin.command:
-        argv: [cp, -aT, "{{ item.src }}", "{{ tempfile_upgrade_backup.path }}/{{ item.dest }}"]
+        argv: [cp, -aT, "{{ item.src }}", "{{ opennebula_upgrade_state.backup }}/{{ item.dest }}"]
       loop:
         - { src: /etc/one, dest: one }
         - { src: /var/lib/one/remotes/etc, dest: remotes-etc }
@@ -44,10 +30,14 @@
               (_target.count('.') == 1 and _installed.startswith(_target ~ '.'))
         fail_msg: >-
           Expected OpenNebula {{ _target }}, found {{ _version }}.
+          Keep {{ _upgrade_marker }} and verify FE package versions before migration.
       vars:
-        _target: "{{ opennebula_upgrade_state.target | string }}"
-        _version: "{{ ansible_facts.packages['opennebula'][0].version | d('missing') }}"
-        _installed: "{{ _version.split(':')[-1].split('-')[0] }}"
+        _target: >-
+          {{ opennebula_upgrade_state.target | string }}
+        _version: >-
+          {{ ansible_facts.packages['opennebula'][0].version | d('missing') }}
+        _installed: >-
+          {{ _version.split(':')[-1].split('-')[0] }}
 
     - name: Reload systemd
       ansible.builtin.systemd_service:
@@ -60,13 +50,18 @@
 
     - when: inventory_hostname == opennebula_upgrade_state.leader
       block:
-        - name: Backup and upgrade OpenNebula database
+        - name: Back up and upgrade OpenNebula database
           ansible.builtin.command:
-            argv: "{{ item.argv }}"
-          loop:
-            - argv: [onedb, upgrade, -v]
-            - argv: [sleep, 2]
-            - argv: [onedb, fsck]
+            argv: [onedb, upgrade, -v]
+          changed_when: true
+
+        - name: Wait before checking the database
+          ansible.builtin.wait_for:
+            timeout: 2
+
+        - name: Check OpenNebula database
+          ansible.builtin.command:
+            argv: [onedb, fsck]
           changed_when: true
 
     - name: Load defaults from the database role
@@ -110,7 +105,8 @@
       ansible.builtin.assert:
         that: _invalid | count == 0
         fail_msg: >-
-          Missing packages or version mismatch for {{ _target }}: {{ _invalid | join(', ') }}
+          Missing packages or version mismatch for {{ _target }}: {{ _invalid | join(', ') }}.
+          The FE database may already be upgraded. Keep {{ _upgrade_marker }} and verify migration status.
       vars:
         _target: >-
           {{ opennebula_upgrade_state.target | string }}
@@ -120,7 +116,8 @@
           {{ ansible_facts.packages | dict2items
                                     | selectattr('key', 'in', opennebula_upgrade_state.packages.node)
                                     | selectattr('value.0.version', 'match', _pattern)
-                                    | map(attribute='key') | list }}
+                                    | map(attribute='key')
+                                    | list }}
         _invalid: >-
           {{ opennebula_upgrade_state.packages.node | difference(_matching) }}
 

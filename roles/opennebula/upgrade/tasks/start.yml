@@ -63,12 +63,12 @@
   block:
     - name: Sync HVs
       ansible.builtin.command:
-        cmd: onehost sync
-      register: command_sync
-      until: command_sync is success
+        argv: [onehost, sync]
+      changed_when: true
+      register: command_onehost_sync
+      until: command_onehost_sync is success
       retries: 12
       delay: 5
-      changed_when: true
 
 - when:
     - inventory_hostname in federation.groups.node

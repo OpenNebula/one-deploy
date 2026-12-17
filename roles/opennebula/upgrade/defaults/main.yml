@@ -1,4 +1,6 @@
 ---
+opennebula_upgrade_dir: /var/one-deploy/upgrade
+
 # NOTE: There is no need to match packages and services with the features dict, as
 #       all are compared with existing resources (see detect.yml).
 
