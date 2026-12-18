@@ -12,3 +12,19 @@
 
     - role: opennebula/upgrade
       tags: [upgrade]
+
+- hosts:
+    - "{{ frontend_group | d('frontend') }}"
+    - "{{ node_group | d('node') }}"
+    - "{{ grafana_group | d('grafana') }}"
+  collections:
+    - opennebula.deploy
+  roles:
+    - role: helper/online
+
+    - role: helper/facts
+      tags: [always]
+
+    - role: prometheus/upgrade
+      tags: [upgrade, prometheus]
+      when: features.prometheus | d(false) | bool

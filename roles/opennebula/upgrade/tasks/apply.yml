@@ -1,46 +1,67 @@
 ---
-- when: inventory_hostname in federation.groups.all
+- when:
+    - inventory_hostname in federation.groups.frontend
+    - opennebula_upgrade_state.packages.frontend | count > 0
   block:
-    - ansible.builtin.include_role:
-        name: repository
-      vars:
-        repos_enabled_defaults: [opennebula]
+    - name: Back up OpenNebula configuration before replacing packages
+      ansible.builtin.command:
+        argv: [cp, -aT, "{{ item.src }}", "{{ opennebula_upgrade_state.backup }}/{{ item.dest }}"]
+      loop:
+        - { src: /etc/one, dest: one }
+        - { src: /var/lib/one/remotes/etc, dest: remotes-etc }
+      changed_when: true
 
-- when: inventory_hostname in federation.groups.frontend
-  block:
-    - name: Upgrade OpenNebula OS packages (fe)
+    - name: Upgrade FE OpenNebula OS packages
       ansible.builtin.package:
-        name: "{{ opennebula_upgrade_os_packages.frontend | select | unique }}"
+        name: "{{ opennebula_upgrade_state.packages.frontend }}"
         state: latest # noqa package-latest
       register: package
       until: package is success
       retries: 12
       delay: 5
 
+    - name: Refresh installed package facts
+      ansible.builtin.package_facts: {}
+
+    - name: Validate OpenNebula version before migration
+      ansible.builtin.assert:
+        that: (_installed == _target)
+              or
+              (_target.count('.') == 1 and _installed.startswith(_target ~ '.'))
+        fail_msg: >-
+          Expected OpenNebula {{ _target }}, found {{ _version }}.
+          Keep {{ _upgrade_marker }} and verify FE package versions before migration.
+      vars:
+        _target: >-
+          {{ opennebula_upgrade_state.target | string }}
+        _version: >-
+          {{ ansible_facts.packages['opennebula'][0].version | d('missing') }}
+        _installed: >-
+          {{ _version.split(':')[-1].split('-')[0] }}
+
     - name: Reload systemd
       ansible.builtin.systemd_service:
         daemon_reload: true
 
-    - name: Backup and upgrade OpenNebula config
-      ansible.builtin.shell:
-        cmd: "{{ item.cmd }}"
-        executable: /bin/bash
-      loop:
-        - cmd: cp -raT /etc/one /etc/one.$(date +'%Y-%m-%d')
-        - cmd: cp -raT /var/lib/one/remotes/etc /var/lib/one/remotes/etc.$(date +'%Y-%m-%d')
-        - cmd: onecfg upgrade
+    - name: Upgrade OpenNebula config
+      ansible.builtin.command:
+        argv: [onecfg, upgrade]
       changed_when: true
 
-    - when: inventory_hostname == leader
+    - when: inventory_hostname == opennebula_upgrade_state.leader
       block:
-        - name: Backup and upgrade OpenNebula database
-          ansible.builtin.shell:
-            cmd: "{{ item.cmd }}"
-            executable: /bin/bash
-          loop:
-            - cmd: onedb upgrade -v
-            - cmd: sleep 2
-            - cmd: onedb fsck
+        - name: Back up and upgrade OpenNebula database
+          ansible.builtin.command:
+            argv: [onedb, upgrade, -v]
+          changed_when: true
+
+        - name: Wait before checking the database
+          ansible.builtin.wait_for:
+            timeout: 2
+
+        - name: Check OpenNebula database
+          ansible.builtin.command:
+            argv: [onedb, fsck]
           changed_when: true
 
     - name: Load defaults from the database role
@@ -64,16 +85,41 @@
             tasks_from: sync_ha.yml
           vars: { _force: true }
 
-- when: inventory_hostname in federation.groups.node
+- when:
+    - inventory_hostname in federation.groups.node
+    - opennebula_upgrade_state.packages.node | count > 0
   block:
-    - name: Upgrade OpenNebula OS packages (hv)
+    - name: Upgrade HV OpenNebula OS packages
       ansible.builtin.package:
-        name: "{{ opennebula_upgrade_os_packages.node | select | unique }}"
+        name: "{{ opennebula_upgrade_state.packages.node }}"
         state: latest # noqa package-latest
       register: package
       until: package is success
       retries: 12
       delay: 5
+
+    - name: Refresh installed package facts
+      ansible.builtin.package_facts: {}
+
+    - name: Validate OpenNebula node package versions
+      ansible.builtin.assert:
+        that: _invalid | count == 0
+        fail_msg: >-
+          Missing packages or version mismatch for {{ _target }}: {{ _invalid | join(', ') }}.
+          The FE database may already be upgraded. Keep {{ _upgrade_marker }} and verify migration status.
+      vars:
+        _target: >-
+          {{ opennebula_upgrade_state.target | string }}
+        _pattern: >-
+          ^([0-9]+:)?{{ _target | regex_escape }}{{ '([.].+)?' if _target.count('.') == 1 else '' }}(-.*)?$
+        _matching: >-
+          {{ ansible_facts.packages | dict2items
+                                    | selectattr('key', 'in', opennebula_upgrade_state.packages.node)
+                                    | selectattr('value.0.version', 'match', _pattern)
+                                    | map(attribute='key')
+                                    | list }}
+        _invalid: >-
+          {{ opennebula_upgrade_state.packages.node | difference(_matching) }}
 
     - name: Reload systemd
       ansible.builtin.systemd_service:

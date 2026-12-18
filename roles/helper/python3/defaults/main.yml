@@ -3,45 +3,48 @@ python3_os_packages:
   Debian:
     - >-
       {{ 'python3-ruamel.yaml'
-         if (ansible_python_interpreter | basename) == 'python3' else
-         None }}
+         if ansible_python_interpreter | basename == 'python3' else
+         none }}
     - >-
-      {{ ((ansible_python_interpreter | basename) ~ '-pip')
-         if (python3_pip_packages.Debian | select | count > 0) else
-         None }}
+      {{ (ansible_python_interpreter | basename ~ '-pip')
+         if python3_pip_packages.Debian | select | count > 0 else
+         none }}
   RedHat:
     - >-
       {{ 'python3-ruamel-yaml'
-         if (ansible_python_interpreter | basename) == 'python3' else
-         None }}
+         if ansible_python_interpreter | basename == 'python3' else
+         none }}
     - >-
-      {{ ((ansible_python_interpreter | basename) ~ '-pip')
-         if (python3_pip_packages.RedHat | select | count > 0) else
-         None }}
+      {{ (ansible_python_interpreter | basename ~ '-pip')
+         if python3_pip_packages.RedHat | select | count > 0 else
+         none }}
   Suse:
     # NOTE: SLES 15 does not ship pythonXYZ-ruamel.yaml, it is installed via pip instead.
     - >-
-      {{ ((ansible_python_interpreter | basename | replace('.', '')) ~ '-ruamel.yaml')
+      {{ (ansible_python_interpreter | basename | replace('.', '') ~ '-ruamel.yaml')
          if not (ansible_distribution == 'SLES' and ansible_distribution_major_version == '15') else
-         None }}
+         none }}
     - >-
-      {{ ((ansible_python_interpreter | basename | replace('.', '')) ~ '-pip')
-         if (python3_pip_packages.Suse | select | count > 0) else
-         None }}
+      {{ (ansible_python_interpreter | basename | replace('.', '') ~ '-pip')
+         if python3_pip_packages.Suse | select | count > 0 else
+         none }}
+    # NOTE: This is needed specifically for ansible.builtin.package_facts module.
+    - >-
+      {{ ansible_python_interpreter | basename | replace('.', '') ~ '-rpm' }}
 
 python3_pip_packages:
   Debian:
     - >-
       {{ 'ruamel.yaml'
-         if (ansible_python_interpreter | basename) != 'python3' else
-         None }}
+         if ansible_python_interpreter | basename != 'python3' else
+         none }}
   RedHat:
     - >-
       {{ 'ruamel.yaml'
-         if (ansible_python_interpreter | basename) != 'python3' else
-         None }}
+         if ansible_python_interpreter | basename != 'python3' else
+         none }}
   Suse:
     - >-
       {{ 'ruamel.yaml'
-         if (ansible_distribution == 'SLES' and ansible_distribution_major_version == '15') else
-         None }}
+         if ansible_distribution == 'SLES' and ansible_distribution_major_version == '15' else
+         none }}
