@@ -29,6 +29,36 @@ Role Variables
 | `sunstone_views[].groups`      | `list` | undefined                                              | `[users]`           | Members of these groups can use the view in Sunstone UI.                         |
 | `sunstone_views[].source_dir`  | `str`  | undefined                                              | `customview`        | A directory relative to "{{ inventory_dir }}/views/" containing view definition. |
 
+NGINX TLS profile and snippets
+------------------------------
+
+These variables accept NGINX directives as strings and default to empty.
+
+| Variable | NGINX context | Purpose |
+|----------|---------------|---------|
+| `gui_nginx_tls_profile` | `http` | Shared TLS protocols, cipher suites and curves. HTTPS virtual hosts on the same NGINX instance inherit the profile unless they override the settings. |
+| `gui_nginx_http_snippet` | `http` | Shared definitions such as rate-limit zones and access log formats. |
+| `gui_nginx_vhost_snippet` | GUI HTTPS `server` | Apply request limits, body size and access logging to the GUI. When set, it replaces the role's unlimited body size and disabled FireEdge access log defaults. |
+
+The role installs the TLS profile and HTTP snippet in `/etc/nginx/conf.d/`
+before rendering the GUI virtual host and before starting or reloading NGINX.
+An API virtual host on the same instance can inherit the TLS profile and use
+its own request limits.
+
+```yaml
+gui_nginx_tls_profile: |
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ciphers ECDHE+AESGCM:ECDHE+CHACHA20;
+  ssl_ecdh_curve X25519:secp256r1;
+gui_nginx_http_snippet: |
+  limit_req_zone $binary_remote_addr zone=gui_per_ip:10m rate=30r/s;
+  log_format gui '$remote_addr "$request" $status';
+gui_nginx_vhost_snippet: |
+  limit_req zone=gui_per_ip burst=60 nodelay;
+  client_max_body_size 10250m; # 10 GiB + 10 MiB for multipart overhead
+  access_log /var/log/nginx/opennebula-gui.log gui;
+```
+
 Dependencies
 ------------
 

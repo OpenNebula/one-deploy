@@ -6,6 +6,10 @@ ssl_defaults:
   key: /etc/ssl/private/opennebula-key.pem
   certchain: /etc/ssl/certs/opennebula-certchain.pem
 
+gui_nginx_tls_profile: ""
+gui_nginx_http_snippet: ""
+gui_nginx_vhost_snippet: ""
+
 sunstone_views: []
 sunstone_views_base_dir: /etc/one/fireedge/sunstone/views/
 sunstone_views_config_file: "{{ sunstone_views_base_dir }}/sunstone-views.yaml"
