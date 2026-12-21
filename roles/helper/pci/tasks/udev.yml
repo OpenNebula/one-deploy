@@ -116,6 +116,10 @@
           content: |
             # managed by one-deploy
             # --- NET
+            # Prefix VF representors with the last six digits of the switch ID.
+            SUBSYSTEM=="net", ACTION=="add", KERNEL=="eth[0-9]*", \
+            ATTR{phys_switch_id}=="????????????????", ATTR{phys_port_name}=="pf[0-9]*vf[0-9]*", \
+            PROGRAM=="/usr/bin/cut -c11- /sys%p/phys_switch_id", NAME="%c_$attr{phys_port_name}"
             {% for v in _to_rename_net %}
             # {{ v.Slot }} <- {{ _names[v.Slot] }}
             SUBSYSTEM=="net", ACTION=="add", ENV{ID_PATH}=="pci-{{ v.Slot }}", NAME="{{ _names[v.Slot] }}"
