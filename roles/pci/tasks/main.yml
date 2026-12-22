@@ -1,0 +1,29 @@
+---
+- when:
+    - pci_devices is not mapping
+    - pci_devices is not string
+    - pci_devices is sequence
+    - pci_devices | count > 0
+  block:
+    - ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/devices.yml"
+
+    - ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/udev.yml"
+
+    - name: In-place update onehost.template.PCI_SHORT_ADDRESS for this HV (to be applied later)
+      ansible.builtin.set_fact:
+        onehost: >-
+          {{ _onehost | combine(onehost | d({}), recursive=true) }}
+      vars:
+        _onehost:
+          template:
+            PCI_SHORT_ADDRESS: >-
+              {%- set output = [] -%}
+              {%- for v in lspci_devices | rejectattr('Unlisted', '==', 'yes') -%}
+                {%- if (v.Ecap_sriov == 'no') or (v.Set_numvfs != 'max' and v.Set_numvfs | int == 0) -%}
+                  {{- output.append(v.Slot | regex_replace('^[^:]{4}:(.+)$', '\g<1>')) -}}
+                {%- endif -%}
+              {%- endfor -%}
+              {{- output | join(',') -}}
+      when: lspci_devices | count > 0

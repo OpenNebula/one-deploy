@@ -1,5 +1,5 @@
 ---
-- when: _ovs_enabled and leader is undefined
+- when: _ovs_enabled
   vars:
     _ovs: >-
       {{ ovs_defaults | combine(ovs | d({}), recursive=true) }}

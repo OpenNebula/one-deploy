@@ -1,5 +1,5 @@
-Role: opennebula.deploy.openvswitch
-===================================
+Role: opennebula.deploy.ovs
+===========================
 
 A role that **replaces** OS default networking with OVS/DPDK.
 
@@ -108,9 +108,9 @@ Example Playbook
   roles:
     - role: opennebula.deploy.helper.facts
     - role: opennebula.deploy.helper.kernel
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
     - role: opennebula.deploy.repository
-    - role: opennebula.deploy.openvswitch
+    - role: opennebula.deploy.ovs
 ```
 
 License

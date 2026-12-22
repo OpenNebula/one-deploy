@@ -14,7 +14,7 @@
                  | selectattr('other_config:dpdk-alloc-mem', 'defined')
                  | map(attribute='other_config:dpdk-alloc-mem')
                  | reject('none')
-                 | reject('equalto', '')
+                 | reject('==', '')
                  | list
                  | count > 0 }}
 

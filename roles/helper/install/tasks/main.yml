@@ -54,9 +54,9 @@
       tags: [fstab]
 
     - ansible.builtin.include_role:
-        name: openvswitch
+        name: ovs
         tasks_from: install
-      tags: [openvswitch]
+      tags: [ovs, openvswitch]
 
 
 - when: inventory_hostname in groups.get(frontend_group | d('frontend'), [])
@@ -168,14 +168,14 @@
         - features.ceph | bool # disabled by default
 
     - ansible.builtin.include_role:
-        name: helper/pci
+        name: pci
         tasks_from: install
       tags: [pci, pci_passthrough]
 
     - ansible.builtin.include_role:
-        name: openvswitch
+        name: ovs
         tasks_from: install-selinux
-      tags: [openvswitch]
+      tags: [ovs, openvswitch]
 
     - ansible.builtin.include_role:
         name: kvm

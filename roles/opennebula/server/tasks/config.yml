@@ -235,6 +235,17 @@
           notify:
             - Restart OpenNebula
 
+- name: Apply global PCI filter
+  opennebula.deploy.cfgtool:
+    dest: /var/lib/one/remotes/etc/im/kvm-probes.d/pci.conf
+    parser: Yaml
+    actions:
+      - put:
+          path: [":filter"]
+          value: "{{ pci_default_filter }}"
+  notify:
+    - Sync Remotes
+
 - name: Workaround potential Libvirt's NFS detection issues
   opennebula.deploy.cfgtool:
     dest: /var/lib/one/remotes/etc/vmm/kvm/kvmrc

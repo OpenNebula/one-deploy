@@ -27,7 +27,7 @@
     - ansible.builtin.include_role:
         name: repository
         public: true
-      tags: [preinstall, openvswitch]
+      tags: [preinstall, ovs, openvswitch]
 
     # This installs the opennebula-node-kvm package.
     - ansible.builtin.include_role:
@@ -48,13 +48,13 @@
 
     # The helper/pci role does not require OpenNebula cluster to be established
     # as it operates strictly on the device layer of the underlying OS.
-    - role: helper/pci
+    - role: pci
       tags: [pci, pci_passthrough]
 
-    # The openvswitch role does not require OpenNebula cluster to be established
+    # The ovs role does not require OpenNebula cluster to be established
     # as it operates strictly on the device / networking layers of the underlying OS.
-    - role: openvswitch
-      tags: [openvswitch]
+    - role: ovs
+      tags: [ovs, openvswitch]
 
     - role: helper/nbd
       tags: [nbd]

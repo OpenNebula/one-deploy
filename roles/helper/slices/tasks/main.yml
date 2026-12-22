@@ -1,3 +1,4 @@
+# yamllint disable rule:colons
 ---
 - name: Merge slices_override with defaults
   ansible.builtin.set_fact:
@@ -5,19 +6,9 @@
       {{ (_defaults_with_name_dict | combine(_with_name_dict, recursive=true)).values() | list }}
     # Provide defaults for the internal 'slices' structure.
     slices:
-      cpus:
-        infra: []
-        dpdk: []
-        claimed: []
-        requested: 0
-      memory:
-        infra: {}
-        dpdk: {}
-        claimed: {}
-      pages:
-        infra: {}
-        dpdk: {}
-        claimed: {}
+      cpus:   { infra: [], dpdk: [], claimed: [], requested: 0, dpdk_auto: true }
+      memory: { infra: {}, dpdk: {}, claimed: {} }
+      pages:  { infra: {}, dpdk: {}, claimed: {} }
   vars:
     _defaults_with_name: >-
       {{ slices_override_defaults | selectattr('name', 'defined')
@@ -183,3 +174,12 @@
       ansible.builtin.systemd_service:
         daemon_reload: true
       when: _infra_enabled or _dpdk_enabled or copy_extra_slices is changed
+
+    - name: In-place update onehost.template.ISOLCPUS for this HV (to be applied later)
+      ansible.builtin.set_fact:
+        onehost: >-
+          {{ _onehost | combine(onehost | d({}), recursive=true) }}
+      vars:
+        _onehost:
+          template:
+            ISOLCPUS: "{{ slices.cpus.claimed | join(',') }}"

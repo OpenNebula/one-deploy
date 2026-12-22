@@ -1,5 +1,7 @@
 ---
 - when:
+    - pci_devices is not mapping
+    - pci_devices is not string
     - pci_devices is sequence
     - pci_devices | count > 0
   block:

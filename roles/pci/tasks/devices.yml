@@ -78,9 +78,7 @@
           fi
           {% endfor %}
           AFTER="$(driverctl list-overrides | sort)" ||:
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
@@ -145,9 +143,7 @@
               fi
             fi
           {% endfor %}
-          if [[ "$CHANGED" == false ]]; then
-            exit 0
-          else
+          if [[ "$CHANGED" != false ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
@@ -230,9 +226,7 @@
             fi
             exit 16 # EBUSY
           fi
-          if [[ "$CHANGED" == false ]]; then
-            exit 0
-          else
+          if [[ "$CHANGED" != false ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
@@ -277,9 +271,7 @@
           fi
           {% endfor %}
           AFTER="$(driverctl list-overrides | sort)" ||:
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
@@ -315,7 +307,6 @@
               exit 78 # EREMCHG
             fi
           fi
-          exit 0
         executable: /bin/bash
       register: shell_start_persistenced
       changed_when:

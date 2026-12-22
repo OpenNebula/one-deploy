@@ -1,5 +1,5 @@
-Role: opennebula.deploy.helper.pci
-==================================
+Role: opennebula.deploy.pci
+===========================
 
 A role that handles PCI Passthrough / SR-IOV device configuration.
 
@@ -65,7 +65,7 @@ Example Playbook
         set_numvfs: max
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -89,7 +89,7 @@ Example Playbook
         set_numvfs: 2
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -100,7 +100,7 @@ Example Playbook
         set_name: asd0
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -117,7 +117,7 @@ Example Playbook
         set_numvfs: max
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -137,7 +137,7 @@ Example Playbook
         set_name: "pf{1[1]}{1[2]}{1[3]}vf{2}"
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -155,7 +155,7 @@ Example Playbook
         set_name: "{4}vf{2}" # pf12vf0, pf12vf1, ...
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -177,7 +177,7 @@ Example Playbook
         set_name: "vf{3}"
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 
 - hosts: node
   vars:
@@ -188,7 +188,7 @@ Example Playbook
         unlisted: true
   roles:
     - role: opennebula.deploy.helper.facts
-    - role: opennebula.deploy.helper.pci
+    - role: opennebula.deploy.pci
 ```
 
 License

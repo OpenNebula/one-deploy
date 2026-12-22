@@ -124,12 +124,14 @@
         {{- output.update(output | combine({v.Slot: v}, recursive=true)) -}}
       {%- endfor -%}
       {{- output.values() | list -}}
+
     _lspci_devices_raw: >-
       {{ shell_lspci.stdout | split(_sep1)
                             | select('truthy')
                             | map('split', _sep2)
                             | map('map', 'split', _sep3)
                             | map('items2dict', key_name=0, value_name=1) }}
+
     _sep1: "\n\n"
     _sep2: "\n"
     _sep3: ":\t" # noqa no-tabs
@@ -141,8 +143,10 @@
   vars:
     _facts: >-
       {{ ansible_facts }}
+
     _default: >-
       {{ _facts.default_ipv4.interface }}
+
     # NOTE: It also handles nested bridge/bond interfaces..
     _interfaces: >-
       {%- set output = [] -%}
