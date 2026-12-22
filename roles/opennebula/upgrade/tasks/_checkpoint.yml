@@ -1,0 +1,10 @@
+---
+- name: Save upgrade checkpoint
+  ansible.builtin.copy:
+    dest: "{{ _upgrade_marker }}"
+    content: >-
+      {{ opennebula_upgrade_state | combine({"phase": _phase})
+                                  | to_nice_json }}
+    owner: 0
+    group: 0
+    mode: u=rw,go=

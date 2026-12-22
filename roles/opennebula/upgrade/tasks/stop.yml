@@ -1,6 +1,9 @@
 ---
-- when: inventory_hostname in federation.groups.node
-  delegate_to: "{{ leader }}"
+- when:
+    - inventory_hostname in federation.groups.node
+    # Leave disabled, monitoring-disabled and offline hosts untouched.
+    - opennebula_upgrade_state.hv.state | int not in [4, 7, 8]
+  delegate_to: "{{ opennebula_upgrade_state.leader }}"
   block:
     - name: Disable HVs
       ansible.builtin.shell:
@@ -13,24 +16,38 @@
 
           AFTER="$(onehost list --list ID,NAME,STAT --csv --no-header | sort)"
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
       vars:
         _this: >-
-          {{ ansible_host | d(inventory_hostname) }}
+          {{ hostvars[inventory_hostname].opennebula_upgrade_state.hv.id | int }}
       register: shell_disable_hv
+      until: (shell_disable_hv.rc in [0, 78])
+             or
+             ('no leader found' not in shell_disable_hv.stderr | d(''))
+      retries: 12
+      delay: 5
       changed_when:
         - shell_disable_hv.rc in [78]
       failed_when:
         - shell_disable_hv.rc not in [0, 78]
 
+- ansible.builtin.include_role:
+    name: opennebula/leader
+
+- name: Verify leadership before stopping FEs
+  ansible.builtin.assert:
+    that: leader == opennebula_upgrade_state.leader
+    fail_msg: >-
+      Leadership changed from {{ opennebula_upgrade_state.leader }} to {{ leader }}.
+      HVs may already be disabled. Verify the new Leader and compare each HV with its
+      saved state in {{ _upgrade_marker }} before restoring scheduling.
+
 - when:
     - inventory_hostname in federation.groups.frontend
-    - inventory_hostname != leader
+    - inventory_hostname != opennebula_upgrade_state.leader
   block: &Disable_FEs
     - name: Disable FEs
       ansible.builtin.shell:
@@ -52,22 +69,18 @@
             exit 1
           fi
 
-          if [[ "$AFTER" == "$BEFORE" ]]; then
-            exit 0
-          else
+          if [[ "$AFTER" != "$BEFORE" ]]; then
             exit 78 # EREMCHG
           fi
         executable: /bin/bash
       vars:
         _units: >-
-          {{ opennebula_upgrade_systemd_units.frontend | select
-                                                       | unique
-                                                       | join(' ') }}
+          {{ opennebula_upgrade_state.units.frontend | join(' ') }}
       register: shell_disable_fe_services
       changed_when:
         - shell_disable_fe_services.rc in [78]
       failed_when:
         - shell_disable_fe_services.rc not in [0, 78]
 
-- when: inventory_hostname == leader
+- when: inventory_hostname == opennebula_upgrade_state.leader
   block: *Disable_FEs

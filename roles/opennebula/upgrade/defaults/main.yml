@@ -1,11 +1,17 @@
 ---
+opennebula_upgrade_dir: /var/one-deploy/upgrade
+
+# NOTE: There is no need to match packages and services with the features dict, as
+#       all are compared with existing resources (see detect.yml).
+
 opennebula_upgrade_os_packages:
   frontend:
-    - "{{ 'opennebula-fireedge' if features.gui | bool else none }}"
-    - "{{ 'opennebula-flow' if features.flow | bool else none }}"
-    - "{{ 'opennebula-form' if features.form | bool else none }}"
-    - "{{ 'opennebula-gate' if features.gate | bool else none }}"
-    - "{{ 'opennebula-guacd' if features.gui | bool else none }}"
+    - opennebula-fireedge
+    - opennebula-flow
+    - opennebula-form
+    - opennebula-gate
+    - opennebula-guacd
+    - opennebula-ks
     - opennebula-migration
     - opennebula
     # NOTE: On SLES 16 python313-pyone requires python313-grpcio from the SUSE HA Extension
@@ -19,11 +25,11 @@ opennebula_upgrade_os_packages:
 
 opennebula_upgrade_systemd_units:
   frontend:
-    - "{{ 'opennebula-fireedge.service' if features.gui | bool else none }}"
-    - "{{ 'opennebula-flow.service' if features.flow | bool else none }}"
-    - "{{ 'opennebula-form.service' if features.form | bool else none }}"
-    - "{{ 'opennebula-gate.service' if features.gate | bool else none }}"
-    - "{{ 'opennebula-guacd.service' if features.gui | bool else none }}"
+    - opennebula-fireedge.service
+    - opennebula-flow.service
+    - opennebula-form.service
+    - opennebula-gate.service
+    - opennebula-guacd.service
     - opennebula-hem.service
+    - opennebula-ks.service
     - opennebula.service
-  node: []

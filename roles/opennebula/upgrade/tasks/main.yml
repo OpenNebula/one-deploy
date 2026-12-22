@@ -1,30 +1,245 @@
 ---
 - when: inventory_hostname in federation.groups.all
   vars:
-    _fe_remotes_dir: >-
-      /var/lib/one/remotes/
-    _hv_remotes_dir: >-
-      {{ '/var/lib/one-remotes/'
-         if one_version is version('7.5.80', '>=') else
-         '/var/tmp/one/' }}
-    _remotes_dir: >-
-      {{ _fe_remotes_dir
-         if (inventory_hostname in federation.groups.frontend) else
-         _hv_remotes_dir }}
-  block:
-    - name: Slurp OpenNebula version
-      ansible.builtin.slurp:
-        path: "{{ _remotes_dir }}/VERSION"
-      register: slurp_one_version
+    _upgrade_marker: >-
+      {{ opennebula_upgrade_dir }}/checkpoint.json
 
-    - when: one_version is version(_version, '>')
-      vars:
-        _version: >-
-          {{ slurp_one_version.content | b64decode | trim }}
+    _hosts: >-
+      {{ federation.groups.all | intersect(ansible_play_batch) }}
+
+    _saved: >-
+      {{ _hosts | map('extract', hostvars, ['opennebula_upgrade_state'])
+                | selectattr('phase', 'defined')
+                | list }}
+
+    _phases: >-
+      {{ _saved | map(attribute='phase')
+                | list }}
+  block:
+    - name: Check for an interrupted upgrade
+      ansible.builtin.stat:
+        path: "{{ _upgrade_marker }}"
+        get_attributes: false
+        get_checksum: false
+        get_mime: false
+      register: stat_upgrade_marker
+
+    - name: Clear stale checkpoint facts
+      ansible.builtin.set_fact:
+        opennebula_upgrade_state: {}
+
+    - when: stat_upgrade_marker.stat.exists is sameas(true)
       block:
+        - name: Read upgrade checkpoint
+          ansible.builtin.slurp:
+            path: "{{ _upgrade_marker }}"
+          register: slurp_upgrade_marker
+
+        - name: Decode upgrade checkpoint
+          ansible.builtin.set_fact:
+            opennebula_upgrade_state: >-
+              {{ slurp_upgrade_marker.content | b64decode
+                                              | from_json }}
+
+        - name: Validate upgrade checkpoint
+          ansible.builtin.assert:
+            that:
+              - opennebula_upgrade_state.target == one_version
+              - opennebula_upgrade_state.phase in ['applied', 'completed']
+              - opennebula_upgrade_state.leader in federation.groups.frontend
+              - (opennebula_upgrade_state.phase not in ['applied'])
+                or
+                (opennebula_upgrade_state.units is defined)
+            fail_msg: >-
+              Cannot resume {{ _upgrade_marker }} on {{ inventory_hostname }}
+              (phase {{ opennebula_upgrade_state.phase | d('unknown') }},
+              target {{ opennebula_upgrade_state.target | d('unknown') }}, requested {{ one_version }}).
+              Keep all checkpoints. See "Interrupted upgrades" in roles/opennebula/upgrade/README.md.
+
+    - name: Validate zone checkpoints before recovery
+      ansible.builtin.assert:
+        that:
+          - _saved | map(attribute='leader')
+                   | unique
+                   | count == 1
+          - _saved | map(attribute='target')
+                   | unique
+                   | count == 1
+          - (_saved | count == _hosts | count)
+            or
+            ('applied' not in _phases)
+        fail_msg: >-
+          Inconsistent checkpoints on {{ _hosts }}. Compare phase, leader and target in
+          {{ _upgrade_marker }} on every zone member. Preserve the files for manual recovery.
+      when: _saved | count > 0
+
+    - ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/detect.yml"
+      when: _saved | count == 0
+
+    - name: Determine whether to start a fresh upgrade
+      ansible.builtin.set_fact:
+        opennebula_upgrade_state: >-
+          {{ opennebula_upgrade_state | combine({"needed": _needed}) }}
+      vars:
+        _needed: >-
+          {{ (_saved | count == 0)
+             and
+             (opennebula_upgrade_state.target is version(opennebula_upgrade_state.current, '>')) }}
+
+    - name: Require all zone members in the same upgrade batch
+      ansible.builtin.assert:
+        that:
+          - federation.groups.all | difference(ansible_play_batch)
+                                  | count == 0
+          - _hosts | map('extract', hostvars, ['opennebula_upgrade_state', 'needed'])
+                   | unique
+                   | count == 1
+        fail_msg: >-
+          Run all FEs and HVs in one batch with the original inventory and target.
+          Check for mixed installed versions before retrying.
+      when: (_saved | count > 0)
+            or
+            (opennebula_upgrade_state.needed is sameas(true))
+
+    - name: Validate saved FE services before restart
+      ansible.builtin.assert:
+        that:
+          - _units is sequence
+          - _units is not mapping
+          - _units is not string
+          - ('opennebula.service' in _units)
+          - _units | reject('string')
+                   | list
+                   | count == 0
+          - _units | difference(opennebula_upgrade_systemd_units.frontend)
+                   | count == 0
+        fail_msg: >-
+          Invalid saved FE services on {{ inventory_hostname }}. Compare units.frontend in
+          {{ _upgrade_marker }} with opennebula_upgrade_systemd_units.frontend before retrying.
+      vars:
+        _units: "{{ opennebula_upgrade_state.units.frontend | d([]) }}"
+      when:
+        - inventory_hostname in federation.groups.frontend
+        - ('applied' in _phases)
+          and
+          ('completed' not in _phases)
+
+    - when: opennebula_upgrade_state.needed is sameas(true)
+      block:
+        - name: Require a common upgrade target across the zone
+          ansible.builtin.assert:
+            that: _hosts | map('extract', hostvars, ['opennebula_upgrade_state', 'target'])
+                         | unique
+                         | count == 1
+            fail_msg: >-
+              Conflicting OpenNebula target versions on {{ _hosts }}.
+
+        - name: Validate detected packages before shutdown
+          ansible.builtin.assert:
+            that:
+              - (inventory_hostname not in federation.groups.frontend)
+                or
+                (opennebula_upgrade_state.packages.frontend | count > 0)
+              - (inventory_hostname not in federation.groups.node)
+                or
+                (opennebula_upgrade_state.packages.node | count > 0)
+            fail_msg: >-
+              No upgrade packages detected for a required role on {{ inventory_hostname }}.
+
+        - name: Validate FE services
+          ansible.builtin.assert:
+            that: ('opennebula.service' in opennebula_upgrade_state.units.frontend)
+            fail_msg: >-
+              OpenNebula must be running before upgrade.
+          when: inventory_hostname in federation.groups.frontend
+
+        - ansible.builtin.include_role:
+            name: repository
+          vars:
+            repos_enabled_defaults: [opennebula]
+
         - ansible.builtin.include_role:
             name: opennebula/leader
-          when: leader is undefined
+
+        - name: Preserve the original Leader across re-election
+          ansible.builtin.set_fact:
+            opennebula_upgrade_state: >-
+              {{ opennebula_upgrade_state | combine({"leader": leader}) }}
+
+        - when: inventory_hostname in federation.groups.node
+          block:
+            - name: Read HV state before shutdown
+              ansible.builtin.command:
+                argv:
+                  - onehost
+                  - show
+                  - "{{ hostvars[inventory_hostname].ansible_host | d(inventory_hostname) }}"
+                  - --json
+              changed_when: false
+              delegate_to: "{{ opennebula_upgrade_state.leader }}"
+              register: command_onehost_show
+              until: (command_onehost_show.rc == 0)
+                     or
+                     (command_onehost_show.stderr | d('') | lower
+                      is not search('no leader found|connection refused|connection reset|timed out'))
+              retries: 12
+              delay: 5
+
+            - name: Remember the original HV ID and state
+              ansible.builtin.set_fact:
+                opennebula_upgrade_state: >-
+                  {{ opennebula_upgrade_state | combine({"hv": {"id": _hv.ID, "state": _hv.STATE}}) }}
+              vars:
+                _hv: >-
+                  {{ (command_onehost_show.stdout | from_json).HOST }}
+
+    - name: Require a valid HV snapshot before shutdown or restart
+      ansible.builtin.assert:
+        that:
+          - opennebula_upgrade_state.hv.id | d('')
+                                           | string
+                                           is match('^[0-9]+$')
+          - opennebula_upgrade_state.hv.state | d('')
+                                              | string
+                                              is match('^[0-8]$')
+        fail_msg: >-
+          Invalid HV snapshot on {{ inventory_hostname }}. Verify the original host ID and state
+          {{ 'in ' ~ _upgrade_marker if stat_upgrade_marker.stat.exists else 'from onehost show --json' }}
+          before enabling this host.
+      when:
+        - inventory_hostname in federation.groups.node
+        - (opennebula_upgrade_state.needed is sameas(true))
+          or
+          ('applied' in _phases and 'completed' not in _phases)
+
+    - when: opennebula_upgrade_state.needed is sameas(true)
+      block:
+        - name: Create private upgrade directory
+          ansible.builtin.file:
+            path: "{{ opennebula_upgrade_dir }}"
+            state: directory
+            owner: 0
+            group: 0
+            mode: u=rwx,go=
+
+        - when: inventory_hostname in federation.groups.frontend
+          block:
+            - name: Allocate a private backup directory for this upgrade
+              ansible.builtin.tempfile:
+                state: directory
+                path: "{{ opennebula_upgrade_dir }}"
+                prefix: backup.
+              register: tempfile_upgrade_backup
+
+            - name: Record backup path before shutdown
+              ansible.builtin.set_fact:
+                opennebula_upgrade_state: >-
+                  {{ opennebula_upgrade_state | combine({"backup": tempfile_upgrade_backup.path}) }}
+
+        - ansible.builtin.include_tasks:
+            file: "{{ role_path }}/tasks/_checkpoint.yml"
+          vars: { _phase: prepared }
 
         - ansible.builtin.include_tasks:
             file: "{{ role_path }}/tasks/stop.yml"
@@ -33,4 +248,27 @@
             file: "{{ role_path }}/tasks/apply.yml"
 
         - ansible.builtin.include_tasks:
+            file: "{{ role_path }}/tasks/_checkpoint.yml"
+          vars: { _phase: applied }
+
+    - when: (opennebula_upgrade_state.needed is sameas(true))
+            or
+            ('applied' in _phases)
+      block:
+        # A completed marker proves start.yml finished across the batch.
+        - ansible.builtin.include_tasks:
             file: "{{ role_path }}/tasks/start.yml"
+          when: ('completed' not in _phases)
+
+        # Finish interrupted checkpoint writes before removing any markers.
+        - ansible.builtin.include_tasks:
+            file: "{{ role_path }}/tasks/_checkpoint.yml"
+          vars: { _phase: completed }
+
+    - name: Remove completed upgrade checkpoint
+      ansible.builtin.file:
+        path: "{{ _upgrade_marker }}"
+        state: absent
+      when: (opennebula_upgrade_state.needed is sameas(true))
+            or
+            (stat_upgrade_marker.stat.exists is sameas(true))

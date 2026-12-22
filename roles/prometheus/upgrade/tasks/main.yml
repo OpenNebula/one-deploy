@@ -1,0 +1,118 @@
+---
+- block:
+    - name: Detect installed Prometheus packages (BEFORE)
+      ansible.builtin.package_facts: {}
+      register: package_facts_before
+
+    - name: Record Prometheus service states (BEFORE)
+      ansible.builtin.service_facts: {}
+      register: service_facts_before
+
+- when: _packages_local | count > 0
+  vars:
+    _grafana: >-
+      {{ oneprometheus_components['grafana-server'] }}
+
+    # Forcefully disable Grafana in components when not selected for upgrade.
+    _grafana_override:
+      grafana-server:
+        enabled: >-
+          {{ (_grafana.enabled is sameas(true))
+             and
+             (prometheus_upgrade_grafana | bool) }}
+
+    _components: >-
+      {{ oneprometheus_components | combine(_grafana_override, recursive=true)
+                                  | dict2items
+                                  | selectattr('value.enabled', 'sameas', true)
+                                  | selectattr('value.package', 'defined')
+                                  | selectattr('value.package')
+                                  | list }}
+
+    _components_local: >-
+      {{ _components | selectattr('value.targets', 'contains', inventory_hostname)
+                     | list }}
+
+    # Keep dashboard upgrades independent of prometheus_upgrade_grafana.
+    _dashboard_packages: >-
+      {{ ((_grafana.enabled is sameas(true))
+          and
+          (inventory_hostname in _grafana.targets)
+          and
+          ('opennebula-prometheus' in package_facts_before.ansible_facts.packages)) | ternary(['opennebula-prometheus'], []) }}
+
+    _packages_local: >-
+      {{ _components_local | selectattr('value.package', 'in', package_facts_before.ansible_facts.packages)
+                           | map(attribute='value.package')
+                           | list
+                           | union(_dashboard_packages) }}
+
+    _services_local: >-
+      {{ _components_local | selectattr('value.package', 'in', package_facts_before.ansible_facts.packages)
+                           | selectattr('value.service', 'in', service_facts_before.ansible_facts.services)
+                           | map(attribute='value.service')
+                           | list }}
+
+    _units: >-
+      {{ _components_local | selectattr('value.package', 'in', _packages_local)
+                           | selectattr('value.service', 'in', _services_local)
+                           | map(attribute='value')
+                           | list }}
+  block:
+    - ansible.builtin.include_role:
+        name: repository
+      vars:
+        repos_enabled_defaults: >-
+          {{ ['opennebula'] + ((_grafana.package in _packages_local) | ternary(['grafana'], [])) }}
+
+    - name: Upgrade installed Prometheus packages
+      ansible.builtin.package:
+        name: "{{ _packages_local }}"
+        state: latest # noqa package-latest
+      register: package_prometheus_upgrade
+      until: package_prometheus_upgrade is success
+      retries: 12
+      delay: 5
+
+    - when: package_prometheus_upgrade is changed
+      block:
+        - name: Refresh Prometheus package versions (AFTER)
+          ansible.builtin.package_facts: {}
+
+        - name: Reload systemd
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+
+        - name: Restore Prometheus services affected by package upgrades
+          ansible.builtin.systemd_service:
+            name: "{{ item.service }}"
+            state: "{{ (_item_state in ['running']) | ternary('restarted', 'stopped') }}"
+          vars:
+            _item_state: >-
+              {{ service_facts_before.ansible_facts.services[item.service].state }}
+          when: package_facts_before.ansible_facts.packages[item.package] != ansible_facts.packages[item.package]
+          loop: "{{ _units }}"
+          loop_control: { label: "{{ item.service }}" }
+          register: systemd_service_prometheus_upgrade
+          until: systemd_service_prometheus_upgrade is success
+          retries: 3
+          delay: 5
+
+        - name: Wait for previously running Prometheus services (AFTER)
+          ansible.builtin.service_facts: {}
+          register: service_facts_after
+          vars:
+            _expected: >-
+              {{ service_facts_before.ansible_facts.services | dict2items
+                                                             | selectattr('value.state', 'in', ['running'])
+                                                             | selectattr('key', 'in', _units | map(attribute='service') | list)
+                                                             | map(attribute='key')
+                                                             | list }}
+            _running: >-
+              {{ service_facts_after.ansible_facts.services | dict2items
+                                                            | selectattr('value.state', 'in', ['running'])
+                                                            | map(attribute='key')
+                                                            | list }}
+          until: _expected | difference(_running) | count == 0
+          retries: 6
+          delay: 5

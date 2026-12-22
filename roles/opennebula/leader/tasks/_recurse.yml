@@ -8,25 +8,31 @@
 
     - when: (federation.groups.frontend | count > 1) or (force_ha | bool)
       block:
-        - name: Query the FE's local OpenNebula API
+        - &Query_FE
+          name: Query the FE's local OpenNebula API
           ansible.builtin.command:
             argv: [onezone, show, "{{ zone_name }}", --json]
           delegate_to: "{{ leader }}"
           register: command_onezone_show
+          run_once: true
+          failed_when: false
           changed_when: false
           ignore_unreachable: true
           any_errors_fatal: false
 
         - name: Require a reachable FE
           ansible.builtin.assert:
-            that: command_onezone_show is reachable
-            fail_msg: "{{ command_onezone_show.msg | d('FE is unreachable') }}"
+            that:
+              - command_onezone_show is reachable
+              - command_onezone_show.rc | d(-1) == 0
+            fail_msg: >-
+              {{ command_onezone_show.msg | d('FE is unreachable') }}
 
         - name: Detect the Leader
           ansible.builtin.set_fact:
             leader: "{{ _leader }}"
           failed_when: (_leaders | count != 1) or (_leader is falsy)
-          vars:
+          vars: &Leader_vars
             _document: >-
               {{ command_onezone_show.stdout | from_json }}
             _server_pool: >-
@@ -43,6 +49,17 @@
                           | map(attribute='NAME')
                           | first
                           | d('') }}
+
+        - *Query_FE
+
+        - name: Require the detected leader to confirm itself
+          ansible.builtin.assert:
+            that:
+              - command_onezone_show is reachable
+              - command_onezone_show.rc | d(-1) == 0
+              - _leaders | count == 1
+              - _leader == leader
+          vars: *Leader_vars
   rescue:
     - name: Advance to the next FE
       ansible.builtin.set_fact:
