@@ -35,9 +35,11 @@
 
     # Keep dashboard upgrades independent of prometheus_upgrade_grafana.
     _dashboard_packages: >-
-      {{ (_grafana.enabled is sameas(true)
-          and inventory_hostname in _grafana.targets
-          and 'opennebula-prometheus' in package_facts_before.ansible_facts.packages) | ternary(['opennebula-prometheus'], []) }}
+      {{ ((_grafana.enabled is sameas(true))
+          and
+          (inventory_hostname in _grafana.targets)
+          and
+          ('opennebula-prometheus' in package_facts_before.ansible_facts.packages)) | ternary(['opennebula-prometheus'], []) }}
 
     _packages_local: >-
       {{ _components_local | selectattr('value.package', 'in', package_facts_before.ansible_facts.packages)
@@ -111,6 +113,6 @@
                                                             | selectattr('value.state', 'in', ['running'])
                                                             | map(attribute='key')
                                                             | list }}
-          until: _expected | reject('in', _running) | count == 0
+          until: _expected | difference(_running) | count == 0
           retries: 6
           delay: 5
