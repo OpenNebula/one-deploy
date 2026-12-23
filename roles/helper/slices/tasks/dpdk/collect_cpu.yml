@@ -111,6 +111,8 @@
           }}
       vars:
         _cpus:
+          dpdk_auto: >-
+            {{ _pmd_cpu_mask == 'auto' }}
           dpdk: >-
             {{ _cpus_to_pin | map('int')
                             | sort

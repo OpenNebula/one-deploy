@@ -47,7 +47,7 @@
 
         - name: Assert that CPUs are isolated together with siblings (DPDK)
           that: >-
-            {{ _sibling_cpus | count == 0 }}
+            {{ not slices.cpus.dpdk_auto or _sibling_cpus | count == 0 }}
           fail_msg: >-
             Non-isolated sibling DPDK CPUs {{ _sibling_cpus }}.
 

@@ -1,2 +1,0 @@
----
-pci_default_filter: "*:*" # NOTE: OpenNebula's default is "0:0"

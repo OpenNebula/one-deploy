@@ -1,7 +1,5 @@
 ---
-- when:
-    - _ovs_enabled and leader is undefined
-    - _has_selinux
+- when: _ovs_enabled and _has_selinux
   vars:
     _ovs: >-
       {{ ovs_defaults | combine(ovs | d({}), recursive=true) }}

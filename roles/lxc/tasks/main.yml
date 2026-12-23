@@ -65,7 +65,7 @@
               {{ _template | d({}) | combine({"NAME": none}) }}
 
             _after: >-
-              {{ _template | d({}) | combine(onehost.template) | combine({"NAME": none}) }}
+              {{ _template | d({}) | combine(onehost.template | d({})) | combine({"NAME": none}) }}
 
             _action: >-
               {{ _template is undefined | ternary('CREATE', 'UPDATE') }}

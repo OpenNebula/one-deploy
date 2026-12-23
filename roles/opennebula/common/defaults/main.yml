@@ -2,6 +2,7 @@
 one_pass: null
 force_ha: false
 force_master: false
+pci_default_filter: "*:*" # NOTE: OpenNebula's default is "0:0"
 unsafe_migrations: true
 keep_empty_bridge: true
 admin_pubkey: "{{ _admin_pubkey_loaded }}"

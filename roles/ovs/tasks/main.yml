@@ -10,7 +10,7 @@
       ansible.builtin.set_fact:
         ovs: "{{ _ovs }}"
 
-    - when: _ovs_enabled and leader is undefined
+    - when: _ovs_enabled
       block:
         - ansible.builtin.include_tasks:
             file: "{{ role_path }}/tasks/openvswitch.yml"
@@ -19,10 +19,4 @@
         #       it makes little sense however to force the vhost/SELinux setup on them (unused).
         - ansible.builtin.include_tasks:
             file: "{{ role_path }}/tasks/vhost.yml"
-          when: inventory_hostname in groups[node_group | d('node')]
-
-    - when: _ovs_enabled and leader is defined
-      block:
-        - ansible.builtin.include_tasks:
-            file: "{{ role_path }}/tasks/opennebula.yml"
           when: inventory_hostname in groups[node_group | d('node')]

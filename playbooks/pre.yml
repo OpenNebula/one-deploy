@@ -43,7 +43,7 @@
 
     # NOTE: This is required here since OVS/DPDK may require custom package sources.
     - role: repository
-      tags: [preinstall, openvswitch]
+      tags: [preinstall, ovs, openvswitch]
 
     - role: helper/install
       tags: [preinstall]
@@ -85,7 +85,7 @@
       tags: [slices]
 
     # NOTE: PCI/SR-IOV management is limited to HV nodes exclusively.
-    - role: helper/pci
+    - role: pci
       tags: [pci, pci_passthrough]
 
 - hosts:
@@ -94,8 +94,8 @@
   collections:
     - opennebula.deploy
   roles:
-    - role: openvswitch
-      tags: [openvswitch]
+    - role: ovs
+      tags: [ovs, openvswitch]
 
     - role: helper/nbd
       tags: [nbd]
